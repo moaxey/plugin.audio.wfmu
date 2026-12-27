@@ -7,11 +7,10 @@ authors = [
 ]
 dependencies = [
     "bs4>=0.0.2",
-    "openai>=1.65.5",
     "requests>=2.32.3",
 ]
 readme = "README.md"
-requires-python = ">= 3.8"
+requires-python = ">= 3.10"
 
 [tool.rye]
 managed = true
