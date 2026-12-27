@@ -227,13 +227,17 @@ def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
             episode_title = episode_title or date_text
             episode_playlist_link = ""
             for el in rest:
-                anchor = el if el.name == "a" else el.find(name="a")
-                if anchor is None or "/playlists/shows/" not in anchor.attrs.get(
-                    "href", ""
-                ):
+                # rest mixes Tags and text nodes; text nodes are str subclasses
+                # whose .find is str.find, so skip them explicitly.
+                if not isinstance(el, Tag):
                     continue
-                episode_playlist_link = "https://wfmu.org" + anchor.attrs["href"]
-                break
+                anchor = el if el.name == "a" else el.find(name="a")
+                if anchor is None:
+                    continue
+                href = anchor.attrs.get("href", "")
+                if "/playlists/shows/" in href:
+                    episode_playlist_link = "https://wfmu.org" + href
+                    break
             # Resolution is deferred to playback: fetching every episode's
             # player page here would mean hundreds of requests per show.
             episode_media_link = media_link_from_elements(rest)

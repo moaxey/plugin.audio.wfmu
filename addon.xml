@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.audio.wfmu" name="WFMU Archives Kodi audio Plugin" version="1.0.0" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives Kodi audio Plugin" version="1.0.1" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -16,6 +16,8 @@
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.1 (2026-12)
+ - Fix a crash when opening some shows' archive lists (e.g. Airborne Event)
 v1.0.0 (2026-12)
  - First public release
  - Browse WFMU DJ shows and their per-year archive pages

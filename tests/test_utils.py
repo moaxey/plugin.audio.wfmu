@@ -72,6 +72,33 @@ def test_parse_show_page_empty_title_falls_back_to_date():
     assert episodes[0].playlist == "https://wfmu.org/playlists/shows/1"
 
 
+def test_parse_show_page_without_playlist_link():
+    # Episodes with no "See the playlist" anchor leave text nodes in the
+    # sibling list. Those are str subclasses whose .find is str.find, so they
+    # must not be searched as Tags (Airborne Event hit this).
+    html = (
+        '<div class="showlist"><ul><li>'
+        '<span class="KDBFavIcon KDBepisode" id="KDBepisode-1"></span>'
+        'May 8, 2023:<b>Some Title</b>'
+        '| Listen: <span><a href="/flashplayer.php?version=3&amp;show=1&amp;archive=2">'
+        'Play</a></span><br></li></ul></div>'
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert len(episodes) == 1
+    assert episodes[0].title == "Some Title"
+    assert episodes[0].playlist == ""
+    assert episodes[0].source == (
+        "https://wfmu.org/flashplayer.php?version=3&show=1&archive=2"
+    )
+
+
+def test_parse_show_page_airborne_event():
+    # https://wfmu.org/playlists/AE used to raise TypeError while building the
+    # episode list (text node searched as a Tag).
+    episodes = parse_show_page(get_page("https://wfmu.org/playlists/AE"))
+    assert len(episodes) > 100
+
+
 def test_parse_show_subpages():
     html = (
         '<a href="/playlists/BZ2021">2021 playlists</a>'
