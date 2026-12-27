@@ -5,7 +5,26 @@ on:
   pull_request:
 
 jobs:
-  test:
+  unit:
+    # The add-on runs inside Kodi; test the parsing/plugin logic across every
+    # Python version we claim to support (offline unit tests only).
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test dependencies
+        run: pip install beautifulsoup4 requests pytest
+      - name: Run unit tests
+        run: pytest -q -m "not live"
+
+  live:
+    # Tests that hit the live WFMU site; one version is enough.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,5 +33,5 @@ jobs:
           python-version: "3.11"
       - name: Install test dependencies
         run: pip install beautifulsoup4 requests pytest
-      - name: Run tests
-        run: pytest -q
+      - name: Run live tests
+        run: pytest -q -m live

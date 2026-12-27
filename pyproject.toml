@@ -25,3 +25,7 @@ dev-dependencies = [
 # pytest is invoked as a plain command, e.g. in CI, rather than via -m).
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = [
+    "live: hits the live wfmu.org site (needs network access)",
+]
+addopts = "-ra"

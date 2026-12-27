@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import pytest
 from bs4 import BeautifulSoup, Tag
 
 from utils import (
@@ -9,6 +10,7 @@ from utils import (
     parse_show_subpages,
     parse_episode_date,
     media_url_from_player_page,
+    player_start_offset,
     resolve_media_url,
     is_playlist_anchor,
 )
@@ -35,11 +37,13 @@ def test_is_playlist_anchor():
     assert is_playlist_anchor(a) is False
 
 
+@pytest.mark.live
 def test_get_page():
     playlists_list = get_page("https://wfmu.org/playlists")
     assert playlists_list.title.get_text() == "WFMU Playlists and Archives"
 
 
+@pytest.mark.live
 def test_parse_shows_page():
     playlist_list_items = parse_shows_page(get_page("https://wfmu.org/playlists"))
     assert len(playlist_list_items) > 0
@@ -92,6 +96,7 @@ def test_parse_show_page_without_playlist_link():
     )
 
 
+@pytest.mark.live
 def test_parse_show_page_airborne_event():
     # https://wfmu.org/playlists/AE used to raise TypeError while building the
     # episode list (text node searched as a Tag).
@@ -144,6 +149,7 @@ def test_parse_show_page_numeric_date():
     assert episodes[0].date == datetime(2014, 11, 26)
 
 
+@pytest.mark.live
 def test_parse_show_page_legacy_layouts_live():
     # Shows whose episode lists used to come back empty.
     for code in ("TW", "VR", "HN", "IM"):
@@ -162,12 +168,14 @@ def test_parse_show_subpages():
     assert subpages[0].title == "2021 playlists"
 
 
+@pytest.mark.live
 def test_parse_show_subpages_live():
     subpages = parse_show_subpages(get_page("https://wfmu.org/playlists/BZ"))
     assert len(subpages) > 1
     assert all(s.source.startswith("/playlists/") for s in subpages)
 
 
+@pytest.mark.live
 def test_parse_show_page():
     # TN is an old "pop-up player" show: it has no inline mp3 links, so every
     # episode resolves through the AccuPlayer at playback time.
@@ -204,6 +212,57 @@ def test_media_url_from_player_page_offset():
     )
 
 
+def test_media_url_from_player_page_missing_src():
+    page = BeautifulSoup('<body><video id="audio-player"></video></body>', "html.parser")
+    assert media_url_from_player_page(page) is None
+
+
+def test_media_url_from_player_page_without_player():
+    assert media_url_from_player_page(BeautifulSoup("<body></body>", "html.parser")) is None
+
+
+def test_player_start_offset_defaults():
+    assert player_start_offset(BeautifulSoup("<div></div>", "html.parser")) == 0
+    bad = BeautifulSoup(
+        '<body data-offset="x" data-starttime="y"></body>', "html.parser"
+    )
+    assert player_start_offset(bad) == 0
+
+
+def test_resolve_media_url_m3u_without_url(monkeypatch):
+    class FakeResponse:
+        headers = {"content-type": "audio/x-mpegurl"}
+        text = "#EXTM3U\n"
+
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr("utils.requests.get", lambda *args, **kwargs: FakeResponse())
+    assert resolve_media_url("https://wfmu.org/listen.m3u?show=1&archive=2") is None
+
+
+def test_parse_show_subpages_dedup():
+    html = (
+        '<a href="/playlists/BZ2021">2021 playlists</a>'
+        '<a href="/playlists/BZ2021">2021 playlists</a>'
+    )
+    assert len(parse_show_subpages(BeautifulSoup(html, "html.parser"))) == 1
+
+
+def test_parse_shows_page_without_header():
+    assert parse_shows_page(BeautifulSoup("<html></html>", "html.parser")) == []
+
+
+def test_parse_show_page_ignores_listen_link_without_date():
+    html = (
+        '<div class="showlist">'
+        '<a href="/flashplayer.php?version=3&amp;show=1&amp;archive=2">Listen</a>'
+        "</div>"
+    )
+    assert parse_show_page(BeautifulSoup(html, "html.parser")) == []
+
+
+@pytest.mark.live
 def test_resolve_media_url_from_accuplayer():
     url = resolve_media_url(
         "https://wfmu.org/flashplayer.php?version=3&show=127822&archive=235450"
@@ -213,6 +272,7 @@ def test_resolve_media_url_from_accuplayer():
     assert url.endswith(".mp4")
 
 
+@pytest.mark.live
 def test_resolve_media_url_from_m3u():
     url = resolve_media_url("https://wfmu.org/listen.m3u?show=87810&archive=176637")
     assert url is not None

@@ -52,19 +52,30 @@ git add docs && git commit -m "Rebuild repository"
 
 ## Development
 
-Uses [uv](https://docs.astral.sh/uv/). Requires Python 3.11+.
-
-The oldest supported Kodi is **20 Nexus / LibreELEC 11**, which ships Python
-3.11; `.python-version` and the GitHub Actions workflows are pinned there so
-the floor is not regressed.
+Uses [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv venv --python 3.11
-uv pip install --python .venv/bin/python beautifulsoup4 requests pytest
-.venv/bin/python -m pytest
+uv pip install --python .venv/bin/python beautifulsoup4 requests pytest pytest-cov
+
+pytest -m "not live"     # offline unit tests
+pytest -m live           # tests that hit the live WFMU site
+pytest --cov=utils --cov=resources --cov-report=term-missing
 ```
 
-Note: the tests exercise the live WFMU site.
+The add-on targets **Kodi 20 Nexus / LibreELEC 11 (Python 3.11) or newer**,
+but the repository requires 3.8-compatible syntax, and the logic runs on
+Python 3.8–3.13. `tox` (via `tox-uv`) runs the offline suite on all of them:
+
+```sh
+uv tool install tox --with tox-uv
+tox                 # py38 .. py313
+tox -e live         # network tests
+tox -e coverage
+```
+
+Kodi's own modules (`xbmc`, `xbmcgui`, ...) are stubbed in `tests/conftest.py`,
+so the plugin routing and screens are covered without a Kodi install.
 
 ## License
 
