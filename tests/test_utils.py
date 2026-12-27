@@ -1,6 +1,13 @@
-from bs4 import Tag
+from bs4 import BeautifulSoup, Tag
 
-from utils import get_page, parse_shows_page, parse_show_page, is_playlist_anchor
+from utils import (
+    get_page,
+    parse_shows_page,
+    parse_show_page,
+    media_url_from_player_page,
+    resolve_media_url,
+    is_playlist_anchor,
+)
 
 
 def test_is_playlist_anchor():
@@ -35,7 +42,52 @@ def test_parse_shows_page():
 
 
 def test_parse_show_page():
+    # TN is an old "pop-up player" show: it has no inline mp3 links, so every
+    # episode resolves through the AccuPlayer at playback time.
     old_popup_items = parse_show_page(get_page("https://wfmu.org/playlists/TN"))
-    assert len(old_popup_items) == 20
+    assert len(old_popup_items) > 20
+    # WP mixes legacy /listen.m3u links with AccuPlayer links.
     new_inline_items = parse_show_page(get_page("https://wfmu.org/playlists/WP"))
     assert len(new_inline_items) > 107
+
+
+def test_media_url_from_player_page():
+    page = BeautifulSoup(
+        '<body data-offset="0" data-starttime="0">'
+        '<video id="audio-player" src="https://arch.wfmu.org/WP/wp-20230508p.mp4">'
+        "</video></body>",
+        "html.parser",
+    )
+    assert (
+        media_url_from_player_page(page)
+        == "https://arch.wfmu.org/WP/wp-20230508p.mp4"
+    )
+
+
+def test_media_url_from_player_page_offset():
+    page = BeautifulSoup(
+        '<body data-offset="125" data-starttime="5">'
+        '<video id="audio-player" src="https://arch.wfmu.org/WP/wp-20230508p.mp4">'
+        "</video></body>",
+        "html.parser",
+    )
+    assert (
+        media_url_from_player_page(page)
+        == "https://arch.wfmu.org/WP/wp-20230508p.mp4#t=130"
+    )
+
+
+def test_resolve_media_url_from_accuplayer():
+    url = resolve_media_url(
+        "https://wfmu.org/flashplayer.php?version=3&show=127822&archive=235450"
+    )
+    assert url is not None
+    assert url.startswith("https://arch.wfmu.org/")
+    assert url.endswith(".mp4")
+
+
+def test_resolve_media_url_from_m3u():
+    url = resolve_media_url("https://wfmu.org/listen.m3u?show=87810&archive=176637")
+    assert url is not None
+    assert url.startswith("http")
+    assert url.endswith(".mp3")

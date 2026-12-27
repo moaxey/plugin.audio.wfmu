@@ -12,6 +12,7 @@ from utils import (
     get_page,
     parse_shows_page,
     parse_show_page,
+    resolve_media_url,
     PlaylistLink,
     build_url,
     EpisodeMediaLink,
@@ -60,7 +61,15 @@ def build_episodes_screen(episodes: List[EpisodeMediaLink]):
 
 
 def play_stream(url):
-    play_item = xbmcgui.ListItem(path=url)
+    # Episodes point at a player/m3u page, not a media file; resolve it now
+    # (only when the user actually hits play) and hand Kodi the real URL.
+    resolved_url = resolve_media_url(url)
+    if not resolved_url:
+        xbmc.log(f"Could not resolve a stream from {url}", xbmc.LOGERROR)
+        xbmcplugin.setResolvedUrl(__handle__, False, listitem=xbmcgui.ListItem())
+        return
+    xbmc.log(f"Resolved stream: {resolved_url}", xbmc.LOGINFO)
+    play_item = xbmcgui.ListItem(path=resolved_url)
     xbmcplugin.setResolvedUrl(__handle__, True, listitem=play_item)
 
 
