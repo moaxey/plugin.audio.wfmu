@@ -1,0 +1,21 @@
+name: repository
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Rebuild the add-on repository
+        run: python tools/build_repo.py
+      - name: Fail if docs/ is out of date
+        run: |
+          git diff --exit-code -- docs \
+            || { echo "::error::docs/ is out of date - run tools/build_repo.py and commit the result."; exit 1; }
