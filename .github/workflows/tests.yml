@@ -6,32 +6,21 @@ on:
 
 jobs:
   unit:
-    # The add-on runs inside Kodi; test the parsing/plugin logic across every
-    # Python version we claim to support (offline unit tests only).
+    # Offline tests across every Python the code supports (3.8-3.13).
+    # uv provides the interpreters via tox, so this does not depend on which
+    # Python versions the runner happens to ship.
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install test dependencies
-        run: pip install beautifulsoup4 requests pytest
-      - name: Run unit tests
-        run: pytest -q -m "not live"
+      - uses: astral-sh/setup-uv@v5
+      - name: Run offline tests on Python 3.8-3.13
+        run: uvx --from tox --with tox-uv tox
 
   live:
     # Tests that hit the live WFMU site; one version is enough.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install test dependencies
-        run: pip install beautifulsoup4 requests pytest
+      - uses: astral-sh/setup-uv@v5
       - name: Run live tests
-        run: pytest -q -m live
+        run: uvx --from tox --with tox-uv tox -e live
