@@ -33,6 +33,7 @@ ADDONS: dict[str, tuple[Path, list[str]]] = {
             "fanart.png",
             "LICENSE",
             "resources/lib/main.py",
+            "resources/language/resource.language.en_gb/strings.po",
         ],
     ),
     "repository.wfmu": (

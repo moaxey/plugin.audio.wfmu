@@ -7,6 +7,7 @@ import sys
 import urllib
 
 import xbmc
+import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
@@ -22,15 +23,29 @@ from utils import (
 )
 
 SHOWS_URL = "https://wfmu.org/playlists"
+ADDON = xbmcaddon.Addon()
+ADDON_NAME = ADDON.getAddonInfo("name")
+
+# User-facing messages live in resources/language/.../strings.po.
+MSG_CANNOT_REACH = 32001
+MSG_CANNOT_LOAD = 32002
+MSG_CANNOT_PLAY = 32003
+MSG_GENERIC = 32004
 
 # Get the plugin handle as an integer number.
 HANDLE = int(sys.argv[1])
 
 
-def fail(message: str) -> None:
+def string(string_id: int) -> str:
+    """Return a localized add-on string."""
+    return ADDON.getLocalizedString(string_id)
+
+
+def fail(string_id: int) -> None:
     """Tell the user something went wrong and close the directory."""
-    xbmc.log(f"plugin.audio.wfmu: {message}", xbmc.LOGERROR)
-    xbmcgui.Dialog().notification("WFMU", message, xbmcgui.NOTIFICATION_ERROR)
+    message = string(string_id)
+    xbmc.log(f"plugin.audio.wfmu: failed: {message}", xbmc.LOGERROR)
+    xbmcgui.Dialog().notification(ADDON_NAME, message, xbmcgui.NOTIFICATION_ERROR)
     xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
 
 
@@ -71,14 +86,14 @@ def play_stream(url: str) -> None:
     # (only when the user actually hits play) and hand Kodi the real URL.
     try:
         resolved_url = resolve_media_url(url)
-    except Exception as error:  # noqa: BLE001 - report any network failure
+    except Exception as error:  # noqa: BLE001 - report any request failure
         xbmc.log(f"plugin.audio.wfmu: resolve failed: {error}", xbmc.LOGERROR)
-        xbmcgui.Dialog().notification(
-            "WFMU", "Could not reach wfmu.org", xbmcgui.NOTIFICATION_ERROR
-        )
         resolved_url = None
     if not resolved_url:
-        xbmc.log(f"Could not resolve a stream from {url}", xbmc.LOGERROR)
+        xbmc.log(f"plugin.audio.wfmu: no stream for {url}", xbmc.LOGERROR)
+        xbmcgui.Dialog().notification(
+            ADDON_NAME, string(MSG_CANNOT_PLAY), xbmcgui.NOTIFICATION_ERROR
+        )
         xbmcplugin.setResolvedUrl(HANDLE, False, listitem=xbmcgui.ListItem())
         return
     xbmc.log(f"Resolved stream: {resolved_url}", xbmc.LOGDEBUG)
@@ -96,7 +111,7 @@ def route() -> None:
             shows = parse_shows_page(get_page(SHOWS_URL))
         except Exception as error:  # noqa: BLE001 - network / parse failure
             xbmc.log(f"plugin.audio.wfmu: {error}", xbmc.LOGERROR)
-            fail("Could not reach wfmu.org")
+            fail(MSG_CANNOT_REACH)
             return
         build_shows_screen(shows)
     elif mode == ["playlist"] and source:
@@ -106,7 +121,7 @@ def route() -> None:
             subpages = parse_show_subpages(show_page)
         except Exception as error:  # noqa: BLE001 - network / parse failure
             xbmc.log(f"plugin.audio.wfmu: {error}", xbmc.LOGERROR)
-            fail("Could not load this show")
+            fail(MSG_CANNOT_LOAD)
             return
         build_episodes_screen(episodes, subpages)
     elif mode == ["stream"]:
@@ -115,4 +130,15 @@ def route() -> None:
 
 def run() -> None:
     xbmc.log(str(sys.argv), xbmc.LOGDEBUG)
-    route()
+    try:
+        route()
+    except Exception as error:  # noqa: BLE001 - last-resort safety net
+        xbmc.log(f"plugin.audio.wfmu: unexpected error: {error}", xbmc.LOGERROR)
+        mode = urllib.parse.parse_qs(sys.argv[2][1:]).get("mode")
+        if mode == ["stream"]:
+            xbmcplugin.setResolvedUrl(HANDLE, False, listitem=xbmcgui.ListItem())
+        else:
+            xbmcgui.Dialog().notification(
+                ADDON_NAME, string(MSG_GENERIC), xbmcgui.NOTIFICATION_ERROR
+            )
+            xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
