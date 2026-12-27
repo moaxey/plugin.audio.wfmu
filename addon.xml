@@ -21,5 +21,9 @@ v1.0.0 (2026-12)
  - Browse WFMU DJ shows and their per-year archive pages
  - Streams resolved through the AccuPlayer, with legacy m3u fallback
         </news>
+        <assets>
+            <icon>icon.png</icon>
+            <fanart>fanart.png</fanart>
+        </assets>
     </extension>
 </addon>

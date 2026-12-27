@@ -25,7 +25,16 @@ DOCS = ROOT / "docs"
 ADDONS: dict[str, tuple[Path, list[str]]] = {
     "plugin.audio.wfmu": (
         ROOT,
-        ["addon.xml", "default.py", "utils.py", "icon.png"],
+        [
+            "addon.xml",
+            "default.py",
+            "utils.py",
+            "icon.png",
+            "fanart.png",
+            "LICENSE",
+            "resources/lib/__init__.py",
+            "resources/lib/main.py",
+        ],
     ),
     "repository.wfmu": (
         ROOT / "repository.wfmu",
