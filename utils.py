@@ -5,7 +5,7 @@ import sys
 from typing import List
 from urllib.parse import urlencode
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 import requests
 
 # WFMU is fronted by Cloudflare; a browser-ish UA keeps us from being treated
@@ -58,32 +58,6 @@ class EpisodeMediaLink:
     # legacy /listen.m3u playlist or a /flashplayer.php (AccuPlayer) link.
     source: str
     playlist: str
-
-
-def media_link_from_elements(elements: List[Tag]) -> str | None:
-    """Find the resolvable listen URL for an episode.
-
-    Current WFMU pages expose a ``/flashplayer.php`` pop-up link (which now
-    redirects to the AccuPlayer page carrying the media URL and its offset).
-    Older episodes also carry a ``/listen.m3u`` playlist, but the flashplayer
-    link is always present and yields a cleaner URL, so prefer it; the m3u is
-    only a fallback.
-    """
-    hrefs = []
-    for element in elements:
-        if not isinstance(element, Tag):
-            continue
-        anchor = element if element.name == "a" else element.find(name="a")
-        if anchor is None or "href" not in anchor.attrs:
-            continue
-        hrefs.append(anchor.attrs["href"])
-    for href in hrefs:
-        if href.startswith("/flashplayer.php"):
-            return "https://wfmu.org" + href
-    for href in hrefs:
-        if href.startswith("/listen.m3u?"):
-            return "https://wfmu.org" + href
-    return None
 
 
 def resolve_media_url(url: str) -> str | None:
@@ -195,62 +169,147 @@ def parse_show_subpages(show_page: BeautifulSoup) -> List[PlaylistLink]:
     return subpages
 
 
+_MONTH_NAMES = {number: name for name, number in _MONTHS.items()}
+_MONTH_PATTERN = "|".join(_MONTHS)
+_FULL_DATE = re.compile(r"\b(" + _MONTH_PATTERN + r")\s+(\d{1,2}),?\s+(\d{4})\b")
+_MONTH_DAY = re.compile(r"\b(" + _MONTH_PATTERN + r")\s+(\d{1,2})\b")
+_NUMERIC_DATE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{2,4})\b")
+_YEAR = re.compile(r"\b(19\d{2}|20\d{2})\b")
+# How far back to look for the very first episode's metadata.
+_HEADER_WINDOW = 200
+
+
+def is_listen_link(href: str) -> bool:
+    """True for links that resolve to a playable archive.
+
+    ``/flashplayer.php`` (the AccuPlayer pop-up) is used by current pages;
+    older ones also offer ``/listen.m3u?...&archive=...``. Plain live-stream
+    m3u links carry no archive id and are ignored.
+    """
+    return href.startswith("/flashplayer.php") or (
+        href.startswith("/listen.m3u") and "archive=" in href
+    )
+
+
+def date_from_text(text: str, current_year: int | None):
+    """Best-effort episode date from the text around a listen link.
+
+    Understands ``May 8, 2023``, numeric ``11.26.14`` and a month/day with no
+    year (``July 24:``), the year then coming from a nearby year heading.
+    """
+    match = None
+    for match in _FULL_DATE.finditer(text):
+        pass
+    if match:
+        return (int(match.group(3)), _MONTHS[match.group(1)], int(match.group(2)))
+    for match in _NUMERIC_DATE.finditer(text):
+        pass
+    if match:
+        year = int(match.group(3))
+        if year < 100:
+            year += 2000 if year <= datetime.now().year % 100 else 1900
+        return (year, int(match.group(1)), int(match.group(2)))
+    for match in _MONTH_DAY.finditer(text):
+        pass
+    if match:
+        years = _YEAR.findall(text)
+        year = int(years[-1]) if years else current_year
+        if year:
+            return (year, _MONTHS[match.group(1)], int(match.group(2)))
+    return None
+
+
+def episode_metadata(window, current_year):
+    """Pull ``(date, title, playlist, year)`` out of one episode's nodes."""
+    chunks = []
+    title = ""
+    playlist = ""
+    for node in window:
+        if isinstance(node, NavigableString):
+            text = str(node).strip()
+            if text:
+                chunks.append(text)
+            continue
+        if not isinstance(node, Tag):
+            continue
+        if node.name in ("a", "b"):
+            text = node.get_text(" ", strip=True)
+            if text:
+                chunks.append(text)
+        if node.name == "b":
+            text = node.get_text(" ", strip=True)
+            if text and not _YEAR.fullmatch(text):
+                title = text
+        if node.name == "a" and "/playlists/shows/" in node.attrs.get("href", ""):
+            playlist = "https://wfmu.org" + node.attrs["href"]
+    text = " ".join(chunks)
+    years = _YEAR.findall(text)
+    return (
+        date_from_text(text, current_year),
+        title,
+        playlist,
+        int(years[-1]) if years else current_year,
+    )
+
+
 def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
+    """Parse a show's episode list.
+
+    WFMU uses several generations of markup: ``<ul>`` lists, layout tables and
+    hand-written ``<div class="showlist">`` blocks, some without any
+    ``KDBepisode`` markers. Rather than depend on any of that, episodes are
+    located by their listen link -- the date, title and playlist link always
+    come before it, so the nodes between one listen link and the next describe
+    exactly one episode.
+    """
+    scope = show_page.find(class_="showlist") or show_page
+    nodes = list(scope.descendants)
+    positions = {id(node): index for index, node in enumerate(nodes)}
+    listen_links = [
+        node
+        for node in nodes
+        if isinstance(node, Tag)
+        and node.attrs.get("href")
+        and is_listen_link(node.attrs["href"])
+    ]
+
     episodes: List[EpisodeMediaLink] = []
-    showlist = show_page.find(class_="showlist")
-    if showlist is None:
-        return episodes
-    for episode_group in showlist.find_all(name="ul"):
-        for episode_span in episode_group.find_all(name="span", class_="KDBepisode"):
-            # Keep the title <b> even when empty: some older shows render
-            # "<b></b>", and dropping it would push the "See the playlist"
-            # anchor into the title position.
-            episode_els = [
-                n
-                for n in episode_span.next_siblings
-                if n.name != "li"
-                and (n.name == "b" or n.get_text().replace("|", "").strip() != "")
-            ]
-            if not episode_els:
-                continue
-            date_text = episode_els[0].get_text().strip().split("\n")[0].rstrip(":")
-            try:
-                episode_date = parse_episode_date(date_text)
-            except (ValueError, KeyError):
-                continue
-            rest = episode_els[1:]
-            episode_title = ""
-            for el in rest:
-                if isinstance(el, Tag) and el.name == "b":
-                    episode_title = el.get_text().strip()
-                    break
-            episode_title = episode_title or date_text
-            episode_playlist_link = ""
-            for el in rest:
-                # rest mixes Tags and text nodes; text nodes are str subclasses
-                # whose .find is str.find, so skip them explicitly.
-                if not isinstance(el, Tag):
-                    continue
-                anchor = el if el.name == "a" else el.find(name="a")
-                if anchor is None:
-                    continue
-                href = anchor.attrs.get("href", "")
-                if "/playlists/shows/" in href:
-                    episode_playlist_link = "https://wfmu.org" + href
-                    break
-            # Resolution is deferred to playback: fetching every episode's
-            # player page here would mean hundreds of requests per show.
-            episode_media_link = media_link_from_elements(rest)
-            if episode_media_link is None:
-                continue
-            episodes.append(
-                EpisodeMediaLink(
-                    date=episode_date,
-                    title=episode_title,
-                    source=episode_media_link,
-                    playlist=episode_playlist_link,
-                )
+    current: EpisodeMediaLink | None = None
+    current_year: int | None = None
+    for index, anchor in enumerate(listen_links):
+        end = positions[id(anchor)]
+        previous = listen_links[index - 1] if index else None
+        start = (
+            positions[id(previous)] + 1
+            if previous is not None
+            else max(0, end - _HEADER_WINDOW)
+        )
+        date, title, playlist, current_year = episode_metadata(
+            nodes[start:end], current_year
+        )
+        href = anchor.attrs["href"]
+        if date is not None:
+            if current is not None:
+                episodes.append(current)
+            year, month, day = date
+            current = EpisodeMediaLink(
+                date=datetime(year, month, day),
+                title=title or f"{_MONTH_NAMES[month]} {day}, {year}",
+                source="https://wfmu.org" + href,
+                playlist=playlist,
             )
+        elif current is None:
+            # A listen link with no episode metadata before it (e.g. a live
+            # stream); nothing to attach it to.
+            continue
+        # Some episodes expose both an m3u and an AccuPlayer link; the latter
+        # resolves to a cleaner URL, so upgrade to it when we see one.
+        if href.startswith("/flashplayer.php") and not current.source.startswith(
+            "https://wfmu.org/flashplayer.php"
+        ):
+            current.source = "https://wfmu.org" + href
+    if current is not None:
+        episodes.append(current)
     return episodes
 
 

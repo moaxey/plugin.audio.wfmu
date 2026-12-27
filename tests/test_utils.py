@@ -99,6 +99,58 @@ def test_parse_show_page_airborne_event():
     assert len(episodes) > 100
 
 
+def test_parse_show_page_table_layout():
+    # Some shows lay episodes out in a table: the listen link lives in a
+    # different cell from the span/date (e.g. Choking On Cufflinks).
+    html = (
+        '<div class="showlist"><table><tr>'
+        '<td><span class="KDBFavIcon KDBepisode" id="KDBepisode-1"></span>'
+        '<a href="/playlists/shows/1">March 25, 2010</a></td>'
+        '<td>| <span style="white-space:nowrap"><a href="/flashplayer.php?version=3&amp;show=1&amp;archive=2">'
+        'Pop-up player!</a></span></td></tr></table></div>'
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert len(episodes) == 1
+    assert episodes[0].date == datetime(2010, 3, 25)
+    assert episodes[0].playlist == "https://wfmu.org/playlists/shows/1"
+    assert episodes[0].source.endswith("archive=2")
+
+
+def test_parse_show_page_no_kdbepisode_span():
+    # Some older pages have no KDBepisode markers at all (e.g. Incorrect
+    # Music); episodes are recognised by their listen link.
+    html = (
+        '<div class="showlist">'
+        'May 8, 2023:<b></b>'
+        '| <span><a href="/flashplayer.php?version=3&amp;show=1&amp;archive=2">Play</a></span>'
+        '<br/></div>'
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert len(episodes) == 1
+    assert episodes[0].date == datetime(2023, 5, 8)
+    assert episodes[0].title == "May 8, 2023"
+
+
+def test_parse_show_page_numeric_date():
+    # A few shows use numeric dates like "11.26.14" (e.g. Kenny G's Hour of Pain).
+    html = (
+        '<div class="showlist">'
+        '<a href="/playlists/shows/9">11.26.14 playlist</a>'
+        '| Listen: <span><a href="/flashplayer.php?version=3&amp;show=9&amp;archive=7">Play</a></span>'
+        '<br/></div>'
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert len(episodes) == 1
+    assert episodes[0].date == datetime(2014, 11, 26)
+
+
+def test_parse_show_page_legacy_layouts_live():
+    # Shows whose episode lists used to come back empty.
+    for code in ("TW", "VR", "HN", "IM"):
+        episodes = parse_show_page(get_page(f"https://wfmu.org/playlists/{code}"))
+        assert episodes, code
+
+
 def test_parse_show_subpages():
     html = (
         '<a href="/playlists/BZ2021">2021 playlists</a>'
