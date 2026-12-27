@@ -4,7 +4,6 @@ import re
 import sys
 from typing import List
 from urllib.parse import urlencode
-from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup, Tag
 import requests
@@ -141,6 +140,36 @@ whitespace_dash = re.compile(r"[\s\-]+")
 starting_with_the = re.compile(r"^The ")
 
 
+# WFMU episode dates are rendered as e.g. "May 8, 2023".
+_MONTHS = {
+    "January": 1,
+    "February": 2,
+    "March": 3,
+    "April": 4,
+    "May": 5,
+    "June": 6,
+    "July": 7,
+    "August": 8,
+    "September": 9,
+    "October": 10,
+    "November": 11,
+    "December": 12,
+}
+
+
+def parse_episode_date(text: str) -> datetime:
+    """Parse an episode date such as ``"May 8, 2023"``.
+
+    Deliberately avoids ``datetime.strptime``: its lazy ``_strptime`` hook is
+    unreliable inside Kodi's embedded interpreter, where it raises
+    ``TypeError: 'NoneType' object is not callable`` once an addon has been
+    re-invoked a few times. The format is fixed, so a direct construction is
+    both simpler and dependable.
+    """
+    month_name, day, year = text.replace(",", "").split()
+    return datetime(int(year), _MONTHS[month_name], int(day))
+
+
 def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
     episodes: List[EpisodeMediaLink] = []
     showlist = show_page.find(class_="showlist")
@@ -155,10 +184,9 @@ def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
             ]
             if len(episode_els) < 2:
                 continue
-            episode_date = datetime.strptime(
-                episode_els[0].get_text().strip().split("\n")[0].rstrip(":"),
-                "%B %d, %Y",
-            ).replace(tzinfo=ZoneInfo("US/Eastern"))
+            episode_date = parse_episode_date(
+                episode_els[0].get_text().strip().split("\n")[0].rstrip(":")
+            )
             episode_title = episode_els[1].get_text().strip()
             try:
                 episode_playlist_link = (

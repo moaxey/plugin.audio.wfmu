@@ -1,9 +1,12 @@
+from datetime import datetime
+
 from bs4 import BeautifulSoup, Tag
 
 from utils import (
     get_page,
     parse_shows_page,
     parse_show_page,
+    parse_episode_date,
     media_url_from_player_page,
     resolve_media_url,
     is_playlist_anchor,
@@ -39,6 +42,13 @@ def test_get_page():
 def test_parse_shows_page():
     playlist_list_items = parse_shows_page(get_page("https://wfmu.org/playlists"))
     assert len(playlist_list_items) > 0
+
+
+def test_parse_episode_date():
+    # Must not use datetime.strptime: its lazy _strptime hook is broken in
+    # Kodi's embedded interpreter.
+    assert parse_episode_date("May 8, 2023") == datetime(2023, 5, 8)
+    assert parse_episode_date("December 31, 1999") == datetime(1999, 12, 31)
 
 
 def test_parse_show_page():
