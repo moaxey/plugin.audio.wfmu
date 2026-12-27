@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime
 import re
 import sys
-from typing import List
+from typing import List, Optional
 from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -22,10 +24,9 @@ def build_url(query):
 
 
 def get_page(url) -> BeautifulSoup:
-    return BeautifulSoup(
-        requests.get(url, headers={"User-Agent": USER_AGENT}).text,
-        "html.parser",
-    )
+    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=20)
+    response.raise_for_status()
+    return BeautifulSoup(response.text, "html.parser")
 
 
 playlist_hrefs = re.compile(r"^/playlists/[A-Z]{2,4}$")
@@ -60,14 +61,15 @@ class EpisodeMediaLink:
     playlist: str
 
 
-def resolve_media_url(url: str) -> str | None:
+def resolve_media_url(url: str) -> Optional[str]:
     """Resolve a listen link to a URL Kodi can actually play.
 
     ``/listen.m3u`` returns a one-line m3u playlist; ``/flashplayer.php``
     redirects to the AccuPlayer page, which embeds the media URL as the
     ``src`` of ``#audio-player``. Returns ``None`` when no media can be found.
     """
-    response = requests.get(url, headers={"User-Agent": USER_AGENT})
+    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=20)
+    response.raise_for_status()
     content_type = response.headers.get("content-type", "")
     body = response.text.strip()
     if "mpegurl" in content_type or body.startswith(("#EXTM3U", "http")):
@@ -79,7 +81,7 @@ def resolve_media_url(url: str) -> str | None:
     return media_url_from_player_page(BeautifulSoup(response.text, "html.parser"))
 
 
-def media_url_from_player_page(page: BeautifulSoup) -> str | None:
+def media_url_from_player_page(page: BeautifulSoup) -> Optional[str]:
     """Extract the playable media URL from an AccuPlayer page."""
     player = page.find(id="audio-player")
     if player is None:
@@ -191,7 +193,7 @@ def is_listen_link(href: str) -> bool:
     )
 
 
-def date_from_text(text: str, current_year: int | None):
+def date_from_text(text: str, current_year: Optional[int]):
     """Best-effort episode date from the text around a listen link.
 
     Understands ``May 8, 2023``, numeric ``11.26.14`` and a month/day with no
@@ -274,8 +276,8 @@ def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
     ]
 
     episodes: List[EpisodeMediaLink] = []
-    current: EpisodeMediaLink | None = None
-    current_year: int | None = None
+    current: Optional[EpisodeMediaLink] = None
+    current_year: Optional[int] = None
     for index, anchor in enumerate(listen_links):
         end = positions[id(anchor)]
         previous = listen_links[index - 1] if index else None

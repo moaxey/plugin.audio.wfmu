@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.audio.wfmu" name="WFMU Archives Kodi audio Plugin" version="1.0.2" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.3" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -9,13 +9,17 @@
         <provides>audio</provides>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en">https://wfmu.org/playlists</summary>
+        <summary lang="en_GB">Browse and play archived WFMU radio shows.</summary>
         <license>MIT</license>
-        <description lang="en">Add-on for browsing and playing WFMU program archives</description>
+        <description lang="en_GB">Browse WFMU's DJ shows and play their archived episodes. WFMU is a free-form radio station at wfmu.org.</description>
         <platform>all</platform>
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.3 (2026-12)
+ - Handle network failures with a message instead of a Python error
+ - Add request timeouts so a stalled server cannot hang Kodi
+ - Metadata/style fixes for the official repository
 v1.0.2 (2026-12)
  - Fix empty episode lists for shows that use older page layouts
    (e.g. Teenage Wasteland, Choking On Cufflinks, Hova, Incorrect Music)
