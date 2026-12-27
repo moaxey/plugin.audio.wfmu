@@ -41,3 +41,7 @@ uv pip install --python .venv/bin/python beautifulsoup4 requests pytest
 ```
 
 Note: the tests exercise the live WFMU site.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
