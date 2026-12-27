@@ -1,7 +1,7 @@
 [project]
 name = "plugin-audio-wfmu"
 version = "0.1.0"
-description = "Add your description here"
+description = "Kodi audio add-on for the WFMU program archive"
 authors = [
     { name = "Mathew Oakes", email = "support@mathewoak.es" }
 ]
@@ -19,3 +19,9 @@ dev-dependencies = [
     "pytest>=8.3.3",
     "epc>=0.0.5",
 ]
+
+[tool.pytest.ini_options]
+# Put the repo root on sys.path so tests can ``import utils`` (matters when
+# pytest is invoked as a plain command, e.g. in CI, rather than via -m).
+pythonpath = ["."]
+testpaths = ["tests"]
