@@ -28,10 +28,14 @@ it is deferred to `resolve_media_url()` in `utils.py`.
 
 ## Development
 
-Uses [uv](https://docs.astral.sh/uv/). Requires Python 3.10+.
+Uses [uv](https://docs.astral.sh/uv/). Requires Python 3.11+.
+
+The oldest supported Kodi is **20 Nexus / LibreELEC 11**, which ships Python
+3.11; `.python-version` and `.gitlab-ci.yml` are pinned there so the floor is
+not regressed.
 
 ```sh
-uv venv --python 3.12
+uv venv --python 3.11
 uv pip install --python .venv/bin/python beautifulsoup4 requests pytest
 .venv/bin/python -m pytest
 ```
