@@ -12,6 +12,7 @@ from utils import (
     get_page,
     parse_shows_page,
     parse_show_page,
+    parse_show_subpages,
     resolve_media_url,
     PlaylistLink,
     build_url,
@@ -39,24 +40,23 @@ def build_shows_screen(shows: List[PlaylistLink]):
     xbmcplugin.endOfDirectory(__handle__)
 
 
-def build_episodes_screen(episodes: List[EpisodeMediaLink]):
-    # episode_list = []
+def build_episodes_screen(episodes: List[EpisodeMediaLink], subpages: List[PlaylistLink]):
+    items = []
+    # Older shows only list the current year here and link the rest as
+    # per-year archive pages; show those as folders so they stay reachable.
+    for subpage in subpages:
+        li = xbmcgui.ListItem(label=subpage.title)
+        li.setIsFolder(True)
+        url = build_url({"mode": "playlist", **subpage.__dict__})
+        items.append((url, li, True))
     for episode in episodes:
         xbmc.log(str(episode.__dict__))
         li = xbmcgui.ListItem(label=episode.title)
         li.setProperty("IsPlayable", "true")
         # build the plugin url for Kodi
         url = build_url({"mode": "stream", "url": episode.source})
-        # add the current list item to a list
-        xbmcplugin.addDirectoryItem(
-            handle=__handle__, url=url, listitem=li, isFolder=False
-        )
-        xbmc.log(str(dict(handle=__handle__, url=url, listitem=li, isFolder=False)))
-        # episode_list.append((url, li, False))
-    # xbmc.log(f"episode_lsit {episode_list}")
-    # xbmcplugin.addDirectoryItems(__handle__, episode_list, len(episode_list))
-    # set the content of the directory
-    # xbmcplugin.setContent(__handle__, "show_episodes")
+        items.append((url, li, False))
+    xbmcplugin.addDirectoryItems(__handle__, items, len(items))
     xbmcplugin.endOfDirectory(__handle__)
 
 
@@ -86,7 +86,8 @@ def router():
         case ["playlist"]:
             show_page = get_page("https://wfmu.org" + source[0])
             show_episodes = parse_show_page(show_page)
-            build_episodes_screen(show_episodes)
+            show_subpages = parse_show_subpages(show_page)
+            build_episodes_screen(show_episodes, show_subpages)
         case ["stream"]:
             play_stream(args["url"][0])
 

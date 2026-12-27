@@ -64,9 +64,10 @@ def media_link_from_elements(elements: List[Tag]) -> str | None:
     """Find the resolvable listen URL for an episode.
 
     Current WFMU pages expose a ``/flashplayer.php`` pop-up link (which now
-    redirects to the AccuPlayer); older episodes also carry a
-    ``/listen.m3u`` playlist pointing straight at an mp3. Prefer the m3u when
-    both exist so playback skips an extra HTML fetch.
+    redirects to the AccuPlayer page carrying the media URL and its offset).
+    Older episodes also carry a ``/listen.m3u`` playlist, but the flashplayer
+    link is always present and yields a cleaner URL, so prefer it; the m3u is
+    only a fallback.
     """
     hrefs = []
     for element in elements:
@@ -77,10 +78,10 @@ def media_link_from_elements(elements: List[Tag]) -> str | None:
             continue
         hrefs.append(anchor.attrs["href"])
     for href in hrefs:
-        if href.startswith("/listen.m3u?"):
+        if href.startswith("/flashplayer.php"):
             return "https://wfmu.org" + href
     for href in hrefs:
-        if href.startswith("/flashplayer.php"):
+        if href.startswith("/listen.m3u?"):
             return "https://wfmu.org" + href
     return None
 
@@ -170,6 +171,30 @@ def parse_episode_date(text: str) -> datetime:
     return datetime(int(year), _MONTHS[month_name], int(day))
 
 
+_year_playlists = re.compile(r"^\d{4} playlists$")
+
+
+def parse_show_subpages(show_page: BeautifulSoup) -> List[PlaylistLink]:
+    """Find links to a show's per-year archive pages.
+
+    Older WFMU programmes list only the current year on their main page and
+    link the rest as e.g. ``2021 playlists``; without these the show looks
+    almost empty.
+    """
+    subpages: List[PlaylistLink] = []
+    seen = set()
+    for anchor in show_page.find_all(name="a", href=True):
+        href = anchor.attrs["href"]
+        label = anchor.get_text().strip()
+        if not _year_playlists.match(label):
+            continue
+        if not href.startswith("/playlists/") or href in seen:
+            continue
+        seen.add(href)
+        subpages.append(PlaylistLink(title=label, description="", source=href))
+    return subpages
+
+
 def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
     episodes: List[EpisodeMediaLink] = []
     showlist = show_page.find(class_="showlist")
@@ -177,29 +202,41 @@ def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
         return episodes
     for episode_group in showlist.find_all(name="ul"):
         for episode_span in episode_group.find_all(name="span", class_="KDBepisode"):
+            # Keep the title <b> even when empty: some older shows render
+            # "<b></b>", and dropping it would push the "See the playlist"
+            # anchor into the title position.
             episode_els = [
                 n
                 for n in episode_span.next_siblings
-                if n.name != "li" and n.get_text().replace("|", "").strip() != ""
+                if n.name != "li"
+                and (n.name == "b" or n.get_text().replace("|", "").strip() != "")
             ]
-            if len(episode_els) < 2:
+            if not episode_els:
                 continue
-            episode_date = parse_episode_date(
-                episode_els[0].get_text().strip().split("\n")[0].rstrip(":")
-            )
-            episode_title = episode_els[1].get_text().strip()
+            date_text = episode_els[0].get_text().strip().split("\n")[0].rstrip(":")
             try:
-                episode_playlist_link = (
-                    "https://wfmu.org"
-                    + [
-                        e for e in episode_els[2:] if "playlist" in e.get_text().lower()
-                    ][0].attrs["href"]
-                )
-            except (KeyError, IndexError):
-                episode_playlist_link = ""
+                episode_date = parse_episode_date(date_text)
+            except (ValueError, KeyError):
+                continue
+            rest = episode_els[1:]
+            episode_title = ""
+            for el in rest:
+                if isinstance(el, Tag) and el.name == "b":
+                    episode_title = el.get_text().strip()
+                    break
+            episode_title = episode_title or date_text
+            episode_playlist_link = ""
+            for el in rest:
+                anchor = el if el.name == "a" else el.find(name="a")
+                if anchor is None or "/playlists/shows/" not in anchor.attrs.get(
+                    "href", ""
+                ):
+                    continue
+                episode_playlist_link = "https://wfmu.org" + anchor.attrs["href"]
+                break
             # Resolution is deferred to playback: fetching every episode's
             # player page here would mean hundreds of requests per show.
-            episode_media_link = media_link_from_elements(episode_els[2:])
+            episode_media_link = media_link_from_elements(rest)
             if episode_media_link is None:
                 continue
             episodes.append(

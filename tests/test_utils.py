@@ -6,6 +6,7 @@ from utils import (
     get_page,
     parse_shows_page,
     parse_show_page,
+    parse_show_subpages,
     parse_episode_date,
     media_url_from_player_page,
     resolve_media_url,
@@ -49,6 +50,43 @@ def test_parse_episode_date():
     # Kodi's embedded interpreter.
     assert parse_episode_date("May 8, 2023") == datetime(2023, 5, 8)
     assert parse_episode_date("December 31, 1999") == datetime(1999, 12, 31)
+
+
+def test_parse_show_page_empty_title_falls_back_to_date():
+    # Older shows render an empty <b></b> for untitled episodes; the item used
+    # to be mislabelled with the "See the playlist" anchor text.
+    html = (
+        '<div class="showlist"><ul><li>'
+        '<span class="KDBFavIcon KDBepisode" id="KDBepisode-1"></span>'
+        'December 7, 2026:<b></b>'
+        '<a href="/playlists/shows/1">See the playlist</a>'
+        '| Listen: <span><a href="/flashplayer.php?version=3&amp;show=1&amp;archive=2">'
+        'Pop-up player!</a></span><br></li></ul></div>'
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert len(episodes) == 1
+    assert episodes[0].title == "December 7, 2026"
+    assert episodes[0].source == (
+        "https://wfmu.org/flashplayer.php?version=3&show=1&archive=2"
+    )
+    assert episodes[0].playlist == "https://wfmu.org/playlists/shows/1"
+
+
+def test_parse_show_subpages():
+    html = (
+        '<a href="/playlists/BZ2021">2021 playlists</a>'
+        '<a href="/playlists/BZ2020">2020 playlists</a>'
+        '<a href="/playlists/BZ">Bill Zurat</a>'
+    )
+    subpages = parse_show_subpages(BeautifulSoup(html, "html.parser"))
+    assert [s.source for s in subpages] == ["/playlists/BZ2021", "/playlists/BZ2020"]
+    assert subpages[0].title == "2021 playlists"
+
+
+def test_parse_show_subpages_live():
+    subpages = parse_show_subpages(get_page("https://wfmu.org/playlists/BZ"))
+    assert len(subpages) > 1
+    assert all(s.source.startswith("/playlists/") for s in subpages)
 
 
 def test_parse_show_page():
