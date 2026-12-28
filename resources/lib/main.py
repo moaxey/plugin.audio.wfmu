@@ -54,6 +54,23 @@ def fail(string_id: int) -> None:
     xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
 
 
+def apply_music_info(li: "xbmcgui.ListItem", info: dict) -> None:
+    """Fill a ListItem through the InfoTagMusic API (setInfo is deprecated)."""
+    tag = li.getMusicInfoTag()
+    if info.get("title"):
+        tag.setTitle(info["title"])
+    if info.get("artist"):
+        tag.setArtist(info["artist"])
+    if info.get("album"):
+        tag.setAlbum(info["album"])
+    if info.get("comment"):
+        tag.setComment(info["comment"])
+    if info.get("genre"):
+        tag.setGenres([info["genre"]])
+    if info.get("year"):
+        tag.setYear(int(info["year"]))
+
+
 def build_shows_screen(shows: List[PlaylistLink], metadata: dict) -> None:
     items = []
     for show_playlists in shows:
@@ -65,11 +82,10 @@ def build_shows_screen(shows: List[PlaylistLink], metadata: dict) -> None:
             li.setArt({"thumb": image, "fanart": image})
         info = {"title": show_playlists.title, "genre": "Radio"}
         if meta.get("description"):
-            info["plot"] = meta["description"]
             info["comment"] = meta["description"]
         if meta.get("host"):
             info["artist"] = meta["host"]
-        li.setInfo("music", info)
+        apply_music_info(li, info)
         url = build_url({"mode": "playlist", **show_playlists.__dict__})
         items.append((url, li, True))
     xbmcplugin.addDirectoryItems(HANDLE, items, len(items))
@@ -105,9 +121,8 @@ def build_episodes_screen(
             if metadata.host:
                 info["artist"] = metadata.host
             if metadata.description:
-                info["plot"] = metadata.description
                 info["comment"] = metadata.description
-        li.setInfo("music", info)
+        apply_music_info(li, info)
         # Episodes WFMU lists without an archive get a "nothing to play" action.
         url = (
             build_url({"mode": "stream", "url": episode.source})

@@ -7,6 +7,31 @@ import types
 import pytest
 
 
+class _MusicInfoTag:
+    """Records InfoTagMusic setters back onto the owning ListItem."""
+
+    def __init__(self, item):
+        self.item = item
+
+    def setTitle(self, value):
+        self.item.info["title"] = value
+
+    def setArtist(self, value):
+        self.item.info["artist"] = value
+
+    def setAlbum(self, value):
+        self.item.info["album"] = value
+
+    def setComment(self, value):
+        self.item.info["comment"] = value
+
+    def setGenres(self, value):
+        self.item.info["genre"] = value
+
+    def setYear(self, value):
+        self.item.info["year"] = value
+
+
 class _ListItem:
     def __init__(self, label="", path=None, offscreen=False, **kwargs):
         self.label = label
@@ -28,6 +53,9 @@ class _ListItem:
 
     def setInfo(self, info_type, info):
         self.info.update(info)
+
+    def getMusicInfoTag(self):
+        return _MusicInfoTag(self)
 
 
 class _Dialog:

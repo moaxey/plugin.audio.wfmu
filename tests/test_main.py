@@ -48,7 +48,7 @@ def test_root_applies_show_metadata(load_main, kodi, monkeypatch):
     main.run()
     item = _items(kodi)[0][1]
     assert item.art["thumb"] == "https://img/x.jpg"
-    assert item.info["plot"] == "A blurb"
+    assert item.info["comment"] == "A blurb"
     assert item.info["artist"] == "A Host"
 
 
