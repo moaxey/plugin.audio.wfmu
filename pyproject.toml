@@ -1,6 +1,6 @@
 [project]
 name = "plugin-audio-wfmu"
-version = "1.0.8"
+version = "1.0.9"
 description = "Kodi audio add-on for the WFMU program archive"
 authors = [
     { name = "Mathew Oakes", email = "support@mathewoak.es" }

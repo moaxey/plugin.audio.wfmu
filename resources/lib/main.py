@@ -17,7 +17,7 @@ from utils import (
     parse_show_page,
     parse_show_subpages,
     parse_show_metadata,
-    fetch_show_index,
+    load_show_index,
     resolve_media_url,
     ShowMetadata,
     PlaylistLink,
@@ -154,8 +154,12 @@ def play_stream(url: str) -> None:
         )
         xbmcplugin.setResolvedUrl(HANDLE, False, listitem=xbmcgui.ListItem())
         return
+    # Kodi ignores a "#t=" media fragment, so carry the offset on the item.
+    media_url, _, fragment = resolved_url.partition("#t=")
     xbmc.log(f"Resolved stream: {resolved_url}", xbmc.LOGDEBUG)
-    play_item = xbmcgui.ListItem(path=resolved_url, offscreen=True)
+    play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
+    if fragment:
+        play_item.setProperty("StartOffset", fragment)
     xbmcplugin.setResolvedUrl(HANDLE, True, listitem=play_item)
 
 
@@ -171,7 +175,7 @@ def route() -> None:
             xbmc.log(f"plugin.audio.wfmu: {error}", xbmc.LOGERROR)
             fail(MSG_CANNOT_REACH)
             return
-        build_shows_screen(shows, fetch_show_index())
+        build_shows_screen(shows, load_show_index())
     elif mode == ["playlist"] and source:
         try:
             show_page = get_page("https://wfmu.org" + source[0])

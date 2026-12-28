@@ -3,8 +3,9 @@
 
 Scrapes the WFMU show pages (the same pages the add-on lists episodes from) so
 the add-on can show a blurb and picture for every series without fetching all
-of them at runtime. Served from GitHub Pages next to ``addons.xml`` and fetched
-by the add-on's root listing.
+of them at runtime. The result is shipped inside the add-on as
+``resources/shows.json`` (an add-on rule: this must not be fetched from the
+author's own server).
 
 Run from anywhere::
 
@@ -19,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = ROOT / "docs"
+RESOURCES = ROOT / "resources"
 sys.path.insert(0, str(ROOT))
 
 from utils import get_page, parse_shows_page, parse_show_metadata  # noqa: E402
@@ -54,13 +55,13 @@ def main() -> int:
         "count": len(result),
         "shows": result,
     }
-    DOCS.mkdir(parents=True, exist_ok=True)
-    (DOCS / "shows.json").write_text(json.dumps(payload, indent=1, sort_keys=True))
+    RESOURCES.mkdir(parents=True, exist_ok=True)
+    (RESOURCES / "shows.json").write_text(json.dumps(payload, indent=1, sort_keys=True))
 
     described = sum(1 for d in result.values() if d["description"])
     pictured = sum(1 for d in result.values() if d["image"])
     print(
-        f"{len(result)}/{len(shows)} shows -> docs/shows.json "
+        f"{len(result)}/{len(shows)} shows -> resources/shows.json "
         f"(descriptions {described}, images {pictured})"
     )
     return 0

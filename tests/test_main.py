@@ -17,7 +17,7 @@ def test_root_lists_shows(load_main, kodi, monkeypatch):
         "parse_shows_page",
         lambda page: [PlaylistLink("A Show", "desc", "/playlists/AS")],
     )
-    monkeypatch.setattr(main, "fetch_show_index", lambda *a, **k: {})
+    monkeypatch.setattr(main, "load_show_index", lambda *a, **k: {})
     main.run()
     names = [call[0] for call in kodi.calls]
     assert "addDirectoryItems" in names and "endOfDirectory" in names
@@ -36,7 +36,7 @@ def test_root_applies_show_metadata(load_main, kodi, monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "fetch_show_index",
+        "load_show_index",
         lambda *a, **k: {
             "/playlists/AS": {
                 "description": "A blurb",
@@ -176,6 +176,18 @@ def test_run_safety_net_stream(load_main, kodi, monkeypatch):
     monkeypatch.setattr(main, "route", boom)
     main.run()
     assert ("setResolvedUrl", 1, False) in kodi.calls
+
+
+def test_stream_sets_start_offset(load_main, kodi, monkeypatch):
+    main = load_main("?mode=stream&url=x")
+    monkeypatch.setattr(
+        main, "resolve_media_url", lambda url: "https://arch.wfmu.org/x.mp3#t=457"
+    )
+    main.run()
+    assert ("setResolvedUrl", 1, True) in kodi.calls
+    item = kodi.listitems[-1]
+    assert item.path == "https://arch.wfmu.org/x.mp3"
+    assert item.properties.get("StartOffset") == "457"
 
 
 def test_stream_reports_error(load_main, kodi, monkeypatch):

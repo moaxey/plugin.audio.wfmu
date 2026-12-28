@@ -42,14 +42,15 @@ it is deferred to `resolve_media_url()` in `utils.py`.
 
 Show pages also carry a blurb and often a picture. `parse_show_metadata()` reads
 them (title, host, description, image), and `tools/build_show_index.py` scrapes
-every show into `docs/shows.json`, served from Pages. The root listing fetches
-that index (best effort) and sets each show's `thumb`/`fanart` and
-`plot`/`artist`; opening a show re-reads the page itself, so newly added shows
-are covered too.
+every show into `resources/shows.json`, **shipped inside the add-on** (the
+add-on rules forbid fetching such content from the author's own server at run
+time). The root listing reads that index and sets each show's artwork and
+`comment`/`artist`; opening a show re-reads its page, so shows added since the
+last release are covered too.
 
 Coverage is partial and the markup is inconsistent: currently ~430/497 shows
 yield a clean description and ~245 have artwork. Shows without them simply fall
-back to the add-on icon and no plot.
+back to the add-on icon and no comment.
 
 ## Add-on repository
 
@@ -62,6 +63,9 @@ changing an add-on's version or files, rebuild and commit:
 python tools/build_repo.py
 git add docs && git commit -m "Rebuild repository"
 ```
+
+`tools/build_show_index.py` regenerates the bundled show metadata
+(`resources/shows.json`); run and commit it when you want to refresh it.
 
 `tools/build_show_index.py` builds `docs/shows.json` (the per-show metadata
 index); a scheduled GitHub Actions workflow refreshes it weekly.

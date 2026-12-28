@@ -32,6 +32,7 @@ ADDONS: dict[str, tuple[Path, list[str]]] = {
             "icon.png",
             "fanart.png",
             "LICENSE",
+            "resources/shows.json",
             "resources/lib/main.py",
             "resources/language/resource.language.en_gb/strings.po",
         ],

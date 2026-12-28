@@ -12,7 +12,7 @@ from utils import (
     media_url_from_player_page,
     player_start_offset,
     parse_show_metadata,
-    fetch_show_index,
+    load_show_index,
     resolve_media_url,
     is_playlist_anchor,
 )
@@ -175,6 +175,40 @@ def test_parse_show_page_lists_episodes_without_audio():
     assert all(e.source == "" for e in episodes)
 
 
+def test_parse_show_page_skips_impossible_dates():
+    # A bad row (February 30) must not stop the whole show from listing.
+    html = (
+        '<div class="showlist"><ul>'
+        '<li><span class="KDBFavIcon KDBepisode" id="KDBepisode-1"></span>'
+        "February 30, 2020:<b>Bad</b>"
+        '| <span><a href="/flashplayer.php?version=3&amp;show=1&amp;archive=2">P</a></span>'
+        "<br/></li>"
+        '<li><span class="KDBFavIcon KDBepisode" id="KDBepisode-2"></span>'
+        "May 8, 2023:<b>Good</b>"
+        '| <span><a href="/flashplayer.php?version=3&amp;show=2&amp;archive=3">P</a></span>'
+        "<br/></li></ul></div>"
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert [e.title for e in episodes] == ["Good"]
+
+
+def test_parse_show_page_does_not_inherit_previous_title():
+    # An untitled episode must not take the previous (titled, unplayable)
+    # episode's title.
+    html = (
+        '<div class="showlist"><ul>'
+        '<li><span class="KDBFavIcon KDBepisode"></span>'
+        "May 1, 2023:<b>Titled but no audio</b><br/></li>"
+        '<li><span class="KDBFavIcon KDBepisode"></span>'
+        "May 8, 2023:<b></b>"
+        '| <span><a href="/flashplayer.php?version=3&amp;show=2&amp;archive=3">P</a></span>'
+        "<br/></li></ul></div>"
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert len(episodes) == 1
+    assert episodes[0].title == "May 8, 2023"
+
+
 def test_parse_show_subpages():
     html = (
         '<a href="/playlists/BZ2021">2021 playlists</a>'
@@ -288,26 +322,15 @@ def test_parse_show_metadata_rejects_noise():
     assert meta.description == ""
 
 
-def test_fetch_show_index(monkeypatch):
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {"shows": {"/playlists/WP": {"title": "WP"}}}
-
-    monkeypatch.setattr("utils.requests.get", lambda *a, **k: FakeResponse())
-    assert fetch_show_index("http://example/shows.json") == {
-        "/playlists/WP": {"title": "WP"}
-    }
+def test_load_show_index_reads_the_bundled_file():
+    shows = load_show_index()
+    assert len(shows) > 100
+    assert "/playlists/WP" in shows
 
 
-def test_fetch_show_index_handles_errors(monkeypatch):
-    def boom(*args, **kwargs):
-        raise RuntimeError("no network")
-
-    monkeypatch.setattr("utils.requests.get", boom)
-    assert fetch_show_index("http://example/shows.json") == {}
+def test_load_show_index_handles_missing_file(monkeypatch):
+    monkeypatch.setattr("utils.SHOWS_INDEX_FILE", "/nonexistent/shows.json")
+    assert load_show_index() == {}
 
 
 def test_player_start_offset_defaults():
