@@ -64,9 +64,10 @@ def build_shows_screen(shows: List[PlaylistLink], metadata: dict) -> None:
         info = {"title": show_playlists.title, "genre": "Radio"}
         if meta.get("description"):
             info["plot"] = meta["description"]
+            info["comment"] = meta["description"]
         if meta.get("host"):
             info["artist"] = meta["host"]
-        li.setInfo("audio", info)
+        li.setInfo("music", info)
         url = build_url({"mode": "playlist", **show_playlists.__dict__})
         items.append((url, li, True))
     xbmcplugin.addDirectoryItems(HANDLE, items, len(items))
@@ -103,7 +104,8 @@ def build_episodes_screen(
                 info["artist"] = metadata.host
             if metadata.description:
                 info["plot"] = metadata.description
-        li.setInfo("audio", info)
+                info["comment"] = metadata.description
+        li.setInfo("music", info)
         url = build_url({"mode": "stream", "url": episode.source})
         items.append((url, li, False))
     xbmcplugin.addDirectoryItems(HANDLE, items, len(items))
