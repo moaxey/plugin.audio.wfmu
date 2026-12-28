@@ -93,6 +93,14 @@ tox -e coverage
 Kodi's own modules (`xbmc`, `xbmcgui`, ...) are stubbed in `tests/conftest.py`,
 so the plugin routing and screens are covered without a Kodi install.
 
+## Credits
+
+The add-on icon and fanart use WFMU's logo, taken from Wikimedia Commons
+([File:WFMU.gif](https://commons.wikimedia.org/wiki/File:WFMU.gif)), where it is
+tagged `{{PD-textlogo}}` — public domain (it also carries a `{{Trademark}}`
+note). WFMU is a trademark of WFMU; this add-on is unofficial and not
+affiliated with or endorsed by WFMU.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
