@@ -34,6 +34,8 @@ MSG_CANNOT_REACH = 32001
 MSG_CANNOT_LOAD = 32002
 MSG_CANNOT_PLAY = 32003
 MSG_GENERIC = 32004
+MSG_NO_AUDIO = 32005
+MSG_NO_EPISODES = 32006
 
 # Get the plugin handle as an integer number.
 HANDLE = int(sys.argv[1])
@@ -106,8 +108,18 @@ def build_episodes_screen(
                 info["plot"] = metadata.description
                 info["comment"] = metadata.description
         li.setInfo("music", info)
-        url = build_url({"mode": "stream", "url": episode.source})
+        # Episodes WFMU lists without an archive get a "nothing to play" action.
+        url = (
+            build_url({"mode": "stream", "url": episode.source})
+            if episode.source
+            else build_url({"mode": "unavailable"})
+        )
         items.append((url, li, False))
+    if not items:
+        # Nothing at all to show; explain instead of presenting an empty folder.
+        li = xbmcgui.ListItem(label=string(MSG_NO_EPISODES), offscreen=True)
+        li.setProperty("IsPlayable", "true")
+        items.append((build_url({"mode": "unavailable"}), li, False))
     xbmcplugin.addDirectoryItems(HANDLE, items, len(items))
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -158,6 +170,11 @@ def route() -> None:
         build_episodes_screen(episodes, subpages, metadata)
     elif mode == ["stream"]:
         play_stream(args["url"][0])
+    elif mode == ["unavailable"]:
+        xbmcgui.Dialog().notification(
+            ADDON_NAME, string(MSG_NO_AUDIO), xbmcgui.NOTIFICATION_INFO
+        )
+        xbmcplugin.setResolvedUrl(HANDLE, False, listitem=xbmcgui.ListItem())
 
 
 def run() -> None:

@@ -86,6 +86,43 @@ def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch):
     assert items[1][1].info["artist"] == "A Host"
 
 
+def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch):
+    main = load_main("?mode=playlist&source=%2fplaylists%2fAZ")
+    monkeypatch.setattr(main, "get_page", lambda url: object())
+    monkeypatch.setattr(
+        main,
+        "parse_show_page",
+        lambda page: [
+            EpisodeMediaLink(datetime(2002, 10, 10), "Swimming Headless", "", "")
+        ],
+    )
+    monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
+    monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    main.run()
+    items = _items(kodi)
+    assert len(items) == 1
+    assert "mode=unavailable" in items[0][0]
+
+
+def test_empty_show_gets_a_message(load_main, kodi, monkeypatch):
+    main = load_main("?mode=playlist&source=%2fplaylists%2fIW")
+    monkeypatch.setattr(main, "get_page", lambda url: object())
+    monkeypatch.setattr(main, "parse_show_page", lambda page: [])
+    monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
+    monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    main.run()
+    items = _items(kodi)
+    assert len(items) == 1
+    assert items[0][1].label == "string-32006"
+
+
+def test_unavailable_route_notifies(load_main, kodi):
+    main = load_main("?mode=unavailable")
+    main.run()
+    assert kodi.dialog.notifications
+    assert ("setResolvedUrl", 1, False) in kodi.calls
+
+
 def test_stream_resolves(load_main, kodi, monkeypatch):
     main = load_main("?mode=stream&url=https%3a%2f%2fwfmu.org%2fflashplayer.php")
     monkeypatch.setattr(

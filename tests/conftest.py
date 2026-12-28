@@ -73,6 +73,8 @@ class KodiStubs:
 
         self.xbmcgui = types.ModuleType("xbmcgui")
         self.xbmcgui.ListItem = self._listitem
+        self.xbmcgui.NOTIFICATION_INFO = "info"
+        self.xbmcgui.NOTIFICATION_WARNING = "warning"
         self.xbmcgui.NOTIFICATION_ERROR = "error"
         self.xbmcgui.Dialog = lambda: self.dialog
 

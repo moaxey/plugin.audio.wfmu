@@ -22,3 +22,11 @@ msgstr ""
 msgctxt "#32004"
 msgid "Something went wrong"
 msgstr ""
+
+msgctxt "#32005"
+msgid "No archived audio is available for this episode"
+msgstr ""
+
+msgctxt "#32006"
+msgid "No episodes found for this show"
+msgstr ""

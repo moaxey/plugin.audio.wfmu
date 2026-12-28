@@ -159,6 +159,22 @@ def test_parse_show_page_legacy_layouts_live():
         assert episodes, code
 
 
+def test_parse_show_page_lists_episodes_without_audio():
+    # Alan Watts Lecture Series lists dated episodes with no listen link; they
+    # must still appear (with an empty source) instead of an empty folder.
+    html = (
+        '<div class="showlist"><ul>'
+        '<li><span class="KDBFavIcon KDBepisode" id="KDBepisode-1"></span>'
+        "October 10, 2002:<b>Swimming Headless</b><br/></li>"
+        '<li><span class="KDBFavIcon KDBepisode" id="KDBepisode-2"></span>'
+        "October 17, 2002:<b>Not What Should Be</b><br/></li>"
+        "</ul></div>"
+    )
+    episodes = parse_show_page(BeautifulSoup(html, "html.parser"))
+    assert [e.title for e in episodes] == ["Swimming Headless", "Not What Should Be"]
+    assert all(e.source == "" for e in episodes)
+
+
 def test_parse_show_subpages():
     html = (
         '<a href="/playlists/BZ2021">2021 playlists</a>'

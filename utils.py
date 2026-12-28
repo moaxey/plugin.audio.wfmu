@@ -377,8 +377,8 @@ def episode_metadata(window, current_year):
     )
 
 
-def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
-    """Parse a show's episode list.
+def _parse_playable_episodes(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
+    """Episodes that expose a listen link (an actual archive to play).
 
     WFMU uses several generations of markup: ``<ul>`` lists, layout tables and
     hand-written ``<div class="showlist">`` blocks, some without any
@@ -436,6 +436,72 @@ def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
     if current is not None:
         episodes.append(current)
     return episodes
+
+
+def _preferred_listen_href(nodes) -> str:
+    """First AccuPlayer link among ``nodes``, else the first other listen link."""
+    other = ""
+    for node in nodes:
+        if not isinstance(node, Tag) or node.name != "a":
+            continue
+        href = node.attrs.get("href", "")
+        if href.startswith("/flashplayer.php"):
+            return href
+        if not other and is_listen_link(href):
+            other = href
+    return other
+
+
+def _episodes_from_spans(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
+    """List every episode the page shows, even those with no archive.
+
+    Some shows (e.g. Alan Watts Lecture Series) list dated episodes with no
+    listen link at all; without this they look completely empty. Their
+    ``source`` is left empty so the UI can show them as unavailable.
+    """
+    scope = show_page.find(class_="showlist") or show_page
+    nodes = list(scope.descendants)
+    positions = {id(node): index for index, node in enumerate(nodes)}
+    spans = [
+        node
+        for node in nodes
+        if isinstance(node, Tag)
+        and node.name == "span"
+        and "KDBepisode" in (node.get("class") or [])
+    ]
+    episodes: List[EpisodeMediaLink] = []
+    for index, span in enumerate(spans):
+        start = positions[id(span)]
+        end = (
+            positions[id(spans[index + 1])] if index + 1 < len(spans) else len(nodes)
+        )
+        window = nodes[start:end]
+        date, title, playlist, _ = episode_metadata(window, None)
+        if date is None:
+            continue
+        year, month, day = date
+        href = _preferred_listen_href(window)
+        episodes.append(
+            EpisodeMediaLink(
+                date=datetime(year, month, day),
+                title=title or f"{_MONTH_NAMES[month]} {day}, {year}",
+                source=("https://wfmu.org" + href) if href else "",
+                playlist=playlist,
+            )
+        )
+    return episodes
+
+
+def parse_show_page(show_page: BeautifulSoup) -> List[EpisodeMediaLink]:
+    """Parse a show's episode list, preferring episodes that can be played.
+
+    Falls back to listing dated episodes that have no archive, so a show WFMU
+    has on record does not appear as an empty folder.
+    """
+    episodes = _parse_playable_episodes(show_page)
+    if episodes:
+        return episodes
+    return _episodes_from_spans(show_page)
 
 
 def parse_shows_page(shows_page: BeautifulSoup) -> List[PlaylistLink]:
