@@ -88,8 +88,6 @@ def seek_when_playing(offset: int, unmute: bool = False) -> None:
         deadline = time.monotonic() + 20
         try:
             while time.monotonic() < deadline:
-                if monitor.abortRequested():
-                    return
                 try:
                     if player.isPlaying():
                         player.seekTime(offset)
@@ -99,11 +97,13 @@ def seek_when_playing(offset: int, unmute: bool = False) -> None:
                         while time.monotonic() < settle:
                             if player.getTime() >= offset - 2:
                                 break
-                            monitor.waitForAbort(0.1)
+                            if monitor.waitForAbort(0.1):
+                                return
                         return
                 except Exception:  # noqa: BLE001 - player may not be ready yet
                     return
-                monitor.waitForAbort(0.2)
+                if monitor.waitForAbort(0.2):
+                    return
         finally:
             if unmute:
                 xbmc.executebuiltin("Mute")
