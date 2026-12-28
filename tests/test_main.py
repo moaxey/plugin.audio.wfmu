@@ -222,10 +222,12 @@ def test_stream_seeks_to_offset(load_main, kodi, monkeypatch, cache):
     )
     main.run()
     for _ in range(100):
-        if kodi.player.seeks:
+        if kodi.player.seeks and kodi.builtins.count("Mute") >= 2:
             break
         time.sleep(0.01)
     assert kodi.player.seeks == [457]
+    # muted while seeking, then unmuted
+    assert kodi.builtins == ["Mute", "Mute"]
 
 
 def test_stream_reports_error(load_main, kodi, monkeypatch):

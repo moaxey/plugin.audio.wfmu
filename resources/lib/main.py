@@ -98,29 +98,33 @@ def apply_music_info(li: "xbmcgui.ListItem", info: dict) -> None:
         tag.setYear(int(info["year"]))
 
 
-def seek_when_playing(offset: int) -> None:
+def seek_when_playing(offset: int, unmute: bool = False) -> None:
     """Seek once playback starts.
 
-    Kodi does not apply a start offset set on the item a plugin hands to
-    ``setResolvedUrl`` (CPluginDirectory::GetPluginResult copies path/info
-    only), and a listing item's offset is only known once it has been cached,
-    so the reliable place is just after playback begins.
+    Kodi applies a start offset neither on the item a plugin hands to
+    ``setResolvedUrl`` nor on the listing item, so playback begins at 0 and we
+    seek after it starts. The caller mutes first so the preceding programme is
+    not heard during the jump; we always unmute again, even on timeout.
     """
 
     def worker():
         player = xbmc.Player()
         monitor = xbmc.Monitor()
         deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            if monitor.abortRequested():
-                return
-            try:
-                if player.isPlaying():
-                    player.seekTime(offset)
+        try:
+            while time.monotonic() < deadline:
+                if monitor.abortRequested():
                     return
-            except Exception:  # noqa: BLE001 - player may not be ready yet
-                return
-            monitor.waitForAbort(0.2)
+                try:
+                    if player.isPlaying():
+                        player.seekTime(offset)
+                        return
+                except Exception:  # noqa: BLE001 - player may not be ready yet
+                    return
+                monitor.waitForAbort(0.2)
+        finally:
+            if unmute:
+                xbmc.executebuiltin("Mute")
 
     threading.Thread(target=worker, name="wfmu-seek", daemon=True).start()
 
@@ -225,9 +229,12 @@ def play_stream(url: str) -> None:
         offset_cache().set(episode_key(url), offset)
     xbmc.log(f"Resolved stream: {media_url} (+{offset}s)", xbmc.LOGDEBUG)
     play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
+    if offset:
+        # Silence the preceding programme while we seek past it.
+        xbmc.executebuiltin("Mute")
     xbmcplugin.setResolvedUrl(HANDLE, True, listitem=play_item)
     if offset:
-        seek_when_playing(offset)
+        seek_when_playing(offset, unmute=True)
 
 
 def route() -> None:

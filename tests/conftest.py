@@ -107,6 +107,7 @@ class KodiStubs:
         self.logs = []
         self.calls = []
         self.listitems = []
+        self.builtins = []
         self.dialog = _Dialog()
 
     def _listitem(self, label="", **kwargs):
@@ -124,6 +125,9 @@ class KodiStubs:
         self.xbmc.LOGINFO = 1
         self.player = _Player()
         self.xbmc.Player = lambda: self.player
+        self.xbmc.executebuiltin = lambda command, wait=False: self.builtins.append(
+            command
+        )
 
         self.xbmcgui = types.ModuleType("xbmcgui")
         self.xbmcgui.ListItem = self._listitem
