@@ -2,9 +2,12 @@
 
 import importlib
 import sys
+import tempfile
 import types
 
 import pytest
+
+_PROFILE_DIR = tempfile.mkdtemp(prefix="wfmu-kodi-profile-")
 
 
 class _MusicInfoTag:
@@ -58,6 +61,14 @@ class _ListItem:
         return _MusicInfoTag(self)
 
 
+class _Monitor:
+    def abortRequested(self):
+        return False
+
+    def waitForAbort(self, timeout=0):
+        return False
+
+
 class _Dialog:
     def __init__(self):
         self.notifications = []
@@ -98,6 +109,8 @@ class KodiStubs:
         self.xbmc.LOGINFO = 1
         self.xbmc.LOGERROR = 4
         self.xbmc.log = lambda message, level=0: self.logs.append((level, message))
+        self.xbmc.Monitor = _Monitor
+        self.xbmc.LOGINFO = 1
 
         self.xbmcgui = types.ModuleType("xbmcgui")
         self.xbmcgui.ListItem = self._listitem
@@ -120,12 +133,16 @@ class KodiStubs:
         self.xbmcaddon = types.ModuleType("xbmcaddon")
         self.xbmcaddon.Addon = lambda *args, **kwargs: _Addon()
 
+        self.xbmcvfs = types.ModuleType("xbmcvfs")
+        self.xbmcvfs.translatePath = lambda path: _PROFILE_DIR + "/"
+
         sys.modules.update(
             {
                 "xbmc": self.xbmc,
                 "xbmcgui": self.xbmcgui,
                 "xbmcplugin": self.xbmcplugin,
                 "xbmcaddon": self.xbmcaddon,
+                "xbmcvfs": self.xbmcvfs,
             }
         )
 

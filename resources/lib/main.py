@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import List, Optional
+import os
 import sys
 import urllib
 
@@ -10,7 +11,9 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 import xbmcplugin
+import xbmcvfs
 
+from resources.lib.offsets import OffsetCache, episode_key
 from utils import (
     get_page,
     parse_shows_page,
@@ -18,7 +21,7 @@ from utils import (
     parse_show_subpages,
     parse_show_metadata,
     load_show_index,
-    resolve_media_url,
+    resolve_media,
     ShowMetadata,
     PlaylistLink,
     build_url,
@@ -39,6 +42,23 @@ MSG_NO_EPISODES = 32006
 
 # Get the plugin handle as an integer number.
 HANDLE = int(sys.argv[1])
+
+_OFFSETS: Optional[OffsetCache] = None
+
+
+def offset_cache() -> OffsetCache:
+    """The shared start-offset cache, filled in the background."""
+    global _OFFSETS
+    if _OFFSETS is None:
+        profile = xbmcvfs.translatePath(
+            "special://profile/addon_data/plugin.audio.wfmu/"
+        )
+        _OFFSETS = OffsetCache(
+            os.path.join(profile, "offsets.json"),
+            fetch_offset=lambda source: resolve_media(source)[1],
+            abort=xbmc.Monitor().abortRequested,
+        )
+    return _OFFSETS
 
 
 def string(string_id: int) -> str:
@@ -108,10 +128,21 @@ def build_episodes_screen(
             li.setArt({"fanart": image})
         url = build_url({"mode": "playlist", **subpage.__dict__})
         items.append((url, li, True))
+    cache = offset_cache()
+    to_fetch = []
     for episode in episodes:
         xbmc.log(str(episode.__dict__), xbmc.LOGDEBUG)
         li = xbmcgui.ListItem(label=episode.title, offscreen=True)
         li.setProperty("IsPlayable", "true")
+        # Kodi only honours the offset on the item returned here (not the one
+        # handed to setResolvedUrl), so apply the cached value and queue the
+        # rest to be looked up in the background.
+        key = episode_key(episode.source)
+        offset = cache.get(key)
+        if offset:
+            li.setProperty("StartOffset", str(offset))
+        elif key:
+            to_fetch.append((key, episode.source))
         if image:
             li.setArt({"thumb": image, "fanart": image})
         info = {"title": episode.title, "genre": "Radio", "year": episode.date.year}
@@ -130,6 +161,8 @@ def build_episodes_screen(
             else build_url({"mode": "unavailable"})
         )
         items.append((url, li, False))
+    if to_fetch:
+        cache.prefetch(to_fetch)
     if not items:
         # Nothing at all to show; explain instead of presenting an empty folder.
         li = xbmcgui.ListItem(label=string(MSG_NO_EPISODES), offscreen=True)
@@ -143,23 +176,23 @@ def play_stream(url: str) -> None:
     # Episodes point at a player/m3u page, not a media file; resolve it now
     # (only when the user actually hits play) and hand Kodi the real URL.
     try:
-        resolved_url = resolve_media_url(url)
+        media_url, offset = resolve_media(url)
     except Exception as error:  # noqa: BLE001 - report any request failure
         xbmc.log(f"plugin.audio.wfmu: resolve failed: {error}", xbmc.LOGERROR)
-        resolved_url = None
-    if not resolved_url:
+        media_url, offset = None, 0
+    if not media_url:
         xbmc.log(f"plugin.audio.wfmu: no stream for {url}", xbmc.LOGERROR)
         xbmcgui.Dialog().notification(
             ADDON_NAME, string(MSG_CANNOT_PLAY), xbmcgui.NOTIFICATION_ERROR
         )
         xbmcplugin.setResolvedUrl(HANDLE, False, listitem=xbmcgui.ListItem())
         return
-    # Kodi ignores a "#t=" media fragment, so carry the offset on the item.
-    media_url, _, fragment = resolved_url.partition("#t=")
-    xbmc.log(f"Resolved stream: {resolved_url}", xbmc.LOGDEBUG)
+    if offset:
+        # Remember it so a later listing starts this episode at the right
+        # point; Kodi drops an offset set on a resolved item.
+        offset_cache().set(episode_key(url), offset)
+    xbmc.log(f"Resolved stream: {media_url} (+{offset}s)", xbmc.LOGDEBUG)
     play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
-    if fragment:
-        play_item.setProperty("StartOffset", fragment)
     xbmcplugin.setResolvedUrl(HANDLE, True, listitem=play_item)
 
 

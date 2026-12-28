@@ -258,10 +258,8 @@ def test_media_url_from_player_page_offset():
         "</video></body>",
         "html.parser",
     )
-    assert (
-        media_url_from_player_page(page)
-        == "https://arch.wfmu.org/WP/wp-20230508p.mp4#t=130"
-    )
+    assert media_url_from_player_page(page) == "https://arch.wfmu.org/WP/wp-20230508p.mp4"
+    assert player_start_offset(page) == 130
 
 
 def test_media_url_from_player_page_missing_src():

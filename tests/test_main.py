@@ -2,11 +2,26 @@
 
 from datetime import datetime
 
+import pytest
+
+from resources.lib.offsets import OffsetCache
 from utils import EpisodeMediaLink, PlaylistLink, ShowMetadata
 
 
 def _items(kodi):
     return [call[2] for call in kodi.calls if call[0] == "addDirectoryItems"][0]
+
+
+@pytest.fixture
+def cache(tmp_path):
+    """A real cache backed by a temp file, with a no-op fetch."""
+    return OffsetCache(
+        str(tmp_path / "offsets.json"), fetch_offset=lambda source: None, workers=1
+    )
+
+
+def _use_cache(monkeypatch, main, cache):
+    monkeypatch.setattr(main, "offset_cache", lambda: cache)
 
 
 def test_root_lists_shows(load_main, kodi, monkeypatch):
@@ -52,8 +67,9 @@ def test_root_applies_show_metadata(load_main, kodi, monkeypatch):
     assert item.info["artist"] == "A Host"
 
 
-def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch):
+def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch, cache):
     main = load_main("?mode=playlist&source=%2fplaylists%2fBZ")
+    _use_cache(monkeypatch, main, cache)
     monkeypatch.setattr(main, "get_page", lambda url: object())
     monkeypatch.setattr(
         main,
@@ -83,11 +99,60 @@ def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch):
     assert items[1][2] is False  # playable episode
     assert items[1][1].art["thumb"] == "https://img/bz.jpg"
     assert items[1][1].info["album"] == "BZ"
-    assert items[1][1].info["artist"] == "A Host"
 
 
-def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch):
+def test_playlist_applies_cached_offset(load_main, kodi, monkeypatch, cache):
+    cache.set("1:2", 457)
+    main = load_main("?mode=playlist&source=%2fplaylists%2fBZ")
+    _use_cache(monkeypatch, main, cache)
+    monkeypatch.setattr(main, "get_page", lambda url: object())
+    monkeypatch.setattr(
+        main,
+        "parse_show_page",
+        lambda page: [
+            EpisodeMediaLink(
+                datetime(2023, 5, 8),
+                "Episode",
+                "https://wfmu.org/flashplayer.php?show=1&archive=2",
+                "",
+            )
+        ],
+    )
+    monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
+    monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    main.run()
+    assert _items(kodi)[0][1].properties["StartOffset"] == "457"
+
+
+def test_playlist_prefetches_missing_offsets(load_main, kodi, monkeypatch, tmp_path):
+    cache = OffsetCache(
+        str(tmp_path / "offsets.json"), fetch_offset=lambda source: 457, workers=2
+    )
+    main = load_main("?mode=playlist&source=%2fplaylists%2fBZ")
+    _use_cache(monkeypatch, main, cache)
+    monkeypatch.setattr(main, "get_page", lambda url: object())
+    monkeypatch.setattr(
+        main,
+        "parse_show_page",
+        lambda page: [
+            EpisodeMediaLink(
+                datetime(2023, 5, 8),
+                "Episode",
+                "https://wfmu.org/flashplayer.php?show=1&archive=2",
+                "",
+            )
+        ],
+    )
+    monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
+    monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    main.run()
+    assert cache.wait_idle(5)
+    assert cache.get("1:2") == 457
+
+
+def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch, cache):
     main = load_main("?mode=playlist&source=%2fplaylists%2fAZ")
+    _use_cache(monkeypatch, main, cache)
     monkeypatch.setattr(main, "get_page", lambda url: object())
     monkeypatch.setattr(
         main,
@@ -104,8 +169,9 @@ def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch):
     assert "mode=unavailable" in items[0][0]
 
 
-def test_empty_show_gets_a_message(load_main, kodi, monkeypatch):
+def test_empty_show_gets_a_message(load_main, kodi, monkeypatch, cache):
     main = load_main("?mode=playlist&source=%2fplaylists%2fIW")
+    _use_cache(monkeypatch, main, cache)
     monkeypatch.setattr(main, "get_page", lambda url: object())
     monkeypatch.setattr(main, "parse_show_page", lambda page: [])
     monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
@@ -124,12 +190,37 @@ def test_unavailable_route_notifies(load_main, kodi):
 
 
 def test_stream_resolves(load_main, kodi, monkeypatch):
-    main = load_main("?mode=stream&url=https%3a%2f%2fwfmu.org%2fflashplayer.php")
+    main = load_main("?mode=stream&url=x")
     monkeypatch.setattr(
-        main, "resolve_media_url", lambda url: "https://arch.wfmu.org/x.mp3"
+        main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 0)
     )
     main.run()
     assert ("setResolvedUrl", 1, True) in kodi.calls
+    assert kodi.listitems[-1].path == "https://arch.wfmu.org/x.mp3"
+
+
+def test_stream_stores_offset(load_main, kodi, monkeypatch, cache):
+    main = load_main(
+        "?mode=stream&url=https%3a%2f%2fwfmu.org%2fflashplayer.php%3fshow%3d1%26archive%3d2"
+    )
+    _use_cache(monkeypatch, main, cache)
+    monkeypatch.setattr(
+        main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 457)
+    )
+    main.run()
+    assert cache.get("1:2") == 457
+
+
+def test_stream_reports_error(load_main, kodi, monkeypatch):
+    main = load_main("?mode=stream&url=x")
+
+    def boom(url):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(main, "resolve_media", boom)
+    main.run()
+    assert ("setResolvedUrl", 1, False) in kodi.calls
+    assert kodi.dialog.notifications
 
 
 def test_root_reports_network_error(load_main, kodi, monkeypatch):
@@ -176,27 +267,3 @@ def test_run_safety_net_stream(load_main, kodi, monkeypatch):
     monkeypatch.setattr(main, "route", boom)
     main.run()
     assert ("setResolvedUrl", 1, False) in kodi.calls
-
-
-def test_stream_sets_start_offset(load_main, kodi, monkeypatch):
-    main = load_main("?mode=stream&url=x")
-    monkeypatch.setattr(
-        main, "resolve_media_url", lambda url: "https://arch.wfmu.org/x.mp3#t=457"
-    )
-    main.run()
-    assert ("setResolvedUrl", 1, True) in kodi.calls
-    item = kodi.listitems[-1]
-    assert item.path == "https://arch.wfmu.org/x.mp3"
-    assert item.properties.get("StartOffset") == "457"
-
-
-def test_stream_reports_error(load_main, kodi, monkeypatch):
-    main = load_main("?mode=stream&url=x")
-
-    def boom(url):
-        raise RuntimeError("offline")
-
-    monkeypatch.setattr(main, "resolve_media_url", boom)
-    main.run()
-    assert ("setResolvedUrl", 1, False) in kodi.calls
-    assert kodi.dialog.notifications

@@ -6,7 +6,7 @@ import json
 import os
 import re
 import sys
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from urllib.parse import urlencode, urljoin
 
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -63,12 +63,13 @@ class EpisodeMediaLink:
     playlist: str
 
 
-def resolve_media_url(url: str) -> Optional[str]:
-    """Resolve a listen link to a URL Kodi can actually play.
+def resolve_media(url: str) -> Tuple[Optional[str], int]:
+    """Resolve a listen link to ``(media_url, start_offset_seconds)``.
 
-    ``/listen.m3u`` returns a one-line m3u playlist; ``/flashplayer.php``
-    redirects to the AccuPlayer page, which embeds the media URL as the
-    ``src`` of ``#audio-player``. Returns ``None`` when no media can be found.
+    ``/listen.m3u`` returns a one-line m3u playlist (already offset by the
+    server for shared archives); ``/flashplayer.php`` redirects to the
+    AccuPlayer page, which embeds the media URL and the show's offset within a
+    shared archive. Returns ``(None, 0)`` when no media can be found.
     """
     response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=20)
     response.raise_for_status()
@@ -78,9 +79,18 @@ def resolve_media_url(url: str) -> Optional[str]:
         for line in body.splitlines():
             line = line.strip()
             if line and not line.startswith("#"):
-                return line
-        return None
-    return media_url_from_player_page(BeautifulSoup(response.text, "html.parser"))
+                return line, 0
+        return None, 0
+    page = BeautifulSoup(response.text, "html.parser")
+    return media_url_from_player_page(page), player_start_offset(page)
+
+
+def resolve_media_url(url: str) -> Optional[str]:
+    """Resolve a listen link to a playable URL (offset appended as ``#t=``)."""
+    media, offset = resolve_media(url)
+    if media and offset:
+        return f"{media}#t={offset}"
+    return media
 
 
 def media_url_from_player_page(page: BeautifulSoup) -> Optional[str]:
@@ -88,11 +98,7 @@ def media_url_from_player_page(page: BeautifulSoup) -> Optional[str]:
     player = page.find(id="audio-player")
     if player is None:
         return None
-    source = player.attrs.get("src")
-    if not source:
-        return None
-    offset = player_start_offset(page)
-    return f"{source}#t={offset}" if offset else source
+    return player.attrs.get("src") or None
 
 
 def player_start_offset(page: BeautifulSoup) -> int:
