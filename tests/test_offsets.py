@@ -45,6 +45,13 @@ def test_prefetch_fills_cache(tmp_path):
     assert sorted(calls) == ["src-a", "src-b"]
 
 
+def test_resolve_is_blocking_and_caches(tmp_path):
+    cache = OffsetCache(str(tmp_path / "o.json"), fetch_offset=lambda s: 457, workers=1)
+    assert cache.resolve([("1:2", "a"), ("3:4", "b")], workers=2) == 2
+    assert cache.get("1:2") == 457 and cache.get("3:4") == 457
+    assert cache.resolve([("1:2", "a")]) == 0  # already cached
+
+
 def test_prefetch_skips_cached_and_dedupes(tmp_path):
     cache = OffsetCache(str(tmp_path / "o.json"), fetch_offset=lambda s: 1, workers=1)
     cache.set("1:2", 99)

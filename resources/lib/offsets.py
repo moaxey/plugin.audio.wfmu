@@ -19,6 +19,7 @@ import queue
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 DEFAULT_WORKERS = 4
@@ -122,6 +123,28 @@ class OffsetCache:
             self._ensure_workers()
         return len(fresh)
 
+    def resolve(self, items: Iterable[Tuple[str, str]], workers: int = 24) -> int:
+        """Resolve ``(key, source)`` pairs now, blocking (used for the items on
+        the first screen so playback starts at the right point, no seek).
+        """
+        todo: List[Tuple[str, str]] = []
+        with self._lock:
+            for key, source in items:
+                if not key or key in self._data or key in self._queued:
+                    continue
+                self._queued.add(key)
+                todo.append((key, source))
+        if not todo:
+            return 0
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            offsets = list(pool.map(self._safe_fetch, [src for _, src in todo]))
+        for (key, _), offset in zip(todo, offsets):
+            with self._lock:
+                self._queued.discard(key)
+            if offset:
+                self.set(key, offset)
+        return len(todo)
+
     def pending(self) -> int:
         with self._lock:
             return len(self._queued)
@@ -146,6 +169,12 @@ class OffsetCache:
                 target=self._worker, name=f"wfmu-offset-{index}", daemon=True
             ).start()
 
+    def _safe_fetch(self, source: str) -> Optional[int]:
+        try:
+            return self._fetch(source)
+        except Exception:  # noqa: BLE001 - a bad fetch must not kill the worker
+            return None
+
     def _worker(self) -> None:
         while not self._abort():
             try:
@@ -154,13 +183,9 @@ class OffsetCache:
                 continue
             with self._lock:
                 self._active += 1
-            try:
-                offset = self._fetch(source)
-            except Exception:  # noqa: BLE001 - a bad fetch must not kill the worker
-                offset = None
-            finally:
-                with self._lock:
-                    self._active -= 1
-                    self._queued.discard(key)
+            offset = self._safe_fetch(source)
+            with self._lock:
+                self._active -= 1
+                self._queued.discard(key)
             if offset:
                 self.set(key, offset)

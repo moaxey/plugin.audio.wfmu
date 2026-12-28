@@ -42,6 +42,11 @@ MSG_GENERIC = 32004
 MSG_NO_AUDIO = 32005
 MSG_NO_EPISODES = 32006
 
+# Resolve the newest N episodes' offsets while building the list (a short
+# blocking step) so they start at the offset with no initial blast; the rest
+# are filled in by the background workers.
+SYNC_RESOLVE_LIMIT = 24
+
 # Get the plugin handle as an integer number.
 HANDLE = int(sys.argv[1])
 
@@ -158,20 +163,20 @@ def build_episodes_screen(
         url = build_url({"mode": "playlist", **subpage.__dict__})
         items.append((url, li, True))
     cache = offset_cache()
-    to_fetch = []
+    entries = [(episode_key(episode.source), episode.source) for episode in episodes]
+    entries = [entry for entry in entries if entry[0]]
+    # Resolve the newest episodes now so playback starts at the offset (Kodi
+    # only honours StartOffset on the item returned here); the rest fill in
+    # from the background workers.
+    cache.resolve(entries[:SYNC_RESOLVE_LIMIT])
+    cache.prefetch(entries)
     for episode in episodes:
         xbmc.log(str(episode.__dict__), xbmc.LOGDEBUG)
         li = xbmcgui.ListItem(label=episode.title, offscreen=True)
         li.setProperty("IsPlayable", "true")
-        # Kodi only honours the offset on the item returned here (not the one
-        # handed to setResolvedUrl), so apply the cached value and queue the
-        # rest to be looked up in the background.
-        key = episode_key(episode.source)
-        offset = cache.get(key)
+        offset = cache.get(episode_key(episode.source))
         if offset:
             li.setProperty("StartOffset", str(offset))
-        elif key:
-            to_fetch.append((key, episode.source))
         if image:
             li.setArt({"thumb": image, "fanart": image})
         info = {"title": episode.title, "genre": "Radio", "year": episode.date.year}
@@ -190,8 +195,6 @@ def build_episodes_screen(
             else build_url({"mode": "unavailable"})
         )
         items.append((url, li, False))
-    if to_fetch:
-        cache.prefetch(to_fetch)
     if not items:
         # Nothing at all to show; explain instead of presenting an empty folder.
         li = xbmcgui.ListItem(label=string(MSG_NO_EPISODES), offscreen=True)

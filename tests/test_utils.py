@@ -347,7 +347,7 @@ def test_resolve_media_url_m3u_without_url(monkeypatch):
         def raise_for_status(self):
             return None
 
-    monkeypatch.setattr("utils.requests.get", lambda *args, **kwargs: FakeResponse())
+    monkeypatch.setattr("utils._SESSION.get", lambda *args, **kwargs: FakeResponse())
     assert resolve_media_url("https://wfmu.org/listen.m3u?show=1&archive=2") is None
 
 

@@ -7,7 +7,7 @@ import os
 import re
 import sys
 from typing import List, Optional, Tuple
-from urllib.parse import urlencode, urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 import requests
@@ -25,8 +25,13 @@ def build_url(query):
     return base_url + "?" + urlencode(query)
 
 
+# One session so the background offset lookups reuse connections.
+_SESSION = requests.Session()
+_SESSION.headers.update({"User-Agent": USER_AGENT})
+
+
 def get_page(url) -> BeautifulSoup:
-    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=20)
+    response = _SESSION.get(url, timeout=20)
     response.raise_for_status()
     return BeautifulSoup(response.text, "html.parser")
 
@@ -71,7 +76,14 @@ def resolve_media(url: str) -> Tuple[Optional[str], int]:
     AccuPlayer page, which embeds the media URL and the show's offset within a
     shared archive. Returns ``(None, 0)`` when no media can be found.
     """
-    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=20)
+    if "/flashplayer.php" in url:
+        query = parse_qs(urlparse(url).query)
+        show = (query.get("show") or [""])[0]
+        archive = (query.get("archive") or [""])[0]
+        if show and archive:
+            # Skip the flashplayer -> archiveplayer redirect.
+            url = f"{WFMU_BASE}/archiveplayer/?show={show}&archive={archive}"
+    response = _SESSION.get(url, timeout=20)
     response.raise_for_status()
     content_type = response.headers.get("content-type", "")
     body = response.text.strip()
