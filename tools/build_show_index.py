@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Build ``docs/shows.json``: per-show title, host, description and artwork.
+
+Scrapes the WFMU show pages (the same pages the add-on lists episodes from) so
+the add-on can show a blurb and picture for every series without fetching all
+of them at runtime. Served from GitHub Pages next to ``addons.xml`` and fetched
+by the add-on's root listing.
+
+Run from anywhere::
+
+    python tools/build_show_index.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+sys.path.insert(0, str(ROOT))
+
+from utils import get_page, parse_shows_page, parse_show_metadata  # noqa: E402
+
+WFMU = "https://wfmu.org"
+
+
+def collect(show):
+    try:
+        metadata = parse_show_metadata(get_page(WFMU + show.source))
+    except Exception:  # noqa: BLE001 - skip a show we cannot read
+        return show.source, None
+    return show.source, {
+        "title": metadata.title or show.title,
+        "host": metadata.host,
+        "description": metadata.description,
+        "image": metadata.image,
+    }
+
+
+def main() -> int:
+    shows = parse_shows_page(get_page(WFMU + "/playlists"))
+    result: dict[str, dict[str, str]] = {}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for source, data in pool.map(collect, shows):
+            if data:
+                result[source] = data
+
+    payload = {
+        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "count": len(result),
+        "shows": result,
+    }
+    DOCS.mkdir(parents=True, exist_ok=True)
+    (DOCS / "shows.json").write_text(json.dumps(payload, indent=1, sort_keys=True))
+
+    described = sum(1 for d in result.values() if d["description"])
+    pictured = sum(1 for d in result.values() if d["image"])
+    print(
+        f"{len(result)}/{len(shows)} shows -> docs/shows.json "
+        f"(descriptions {described}, images {pictured})"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

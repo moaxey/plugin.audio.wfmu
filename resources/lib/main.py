@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 import sys
 import urllib
 
@@ -16,7 +16,10 @@ from utils import (
     parse_shows_page,
     parse_show_page,
     parse_show_subpages,
+    parse_show_metadata,
+    fetch_show_index,
     resolve_media_url,
+    ShowMetadata,
     PlaylistLink,
     build_url,
     EpisodeMediaLink,
@@ -49,11 +52,21 @@ def fail(string_id: int) -> None:
     xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
 
 
-def build_shows_screen(shows: List[PlaylistLink]) -> None:
+def build_shows_screen(shows: List[PlaylistLink], metadata: dict) -> None:
     items = []
     for show_playlists in shows:
         li = xbmcgui.ListItem(label=show_playlists.title, offscreen=True)
         li.setIsFolder(True)
+        meta = metadata.get(show_playlists.source) or {}
+        image = meta.get("image")
+        if image:
+            li.setArt({"thumb": image, "fanart": image})
+        info = {"title": show_playlists.title, "genre": "Radio"}
+        if meta.get("description"):
+            info["plot"] = meta["description"]
+        if meta.get("host"):
+            info["artist"] = meta["host"]
+        li.setInfo("audio", info)
         url = build_url({"mode": "playlist", **show_playlists.__dict__})
         items.append((url, li, True))
     xbmcplugin.addDirectoryItems(HANDLE, items, len(items))
@@ -61,20 +74,36 @@ def build_shows_screen(shows: List[PlaylistLink]) -> None:
 
 
 def build_episodes_screen(
-    episodes: List[EpisodeMediaLink], subpages: List[PlaylistLink]
+    episodes: List[EpisodeMediaLink],
+    subpages: List[PlaylistLink],
+    metadata: Optional[ShowMetadata] = None,
 ) -> None:
     items = []
+    image = metadata.image if metadata else ""
     # Older shows only list the current year here and link the rest as
     # per-year archive pages; show those as folders so they stay reachable.
     for subpage in subpages:
         li = xbmcgui.ListItem(label=subpage.title, offscreen=True)
         li.setIsFolder(True)
+        if image:
+            li.setArt({"fanart": image})
         url = build_url({"mode": "playlist", **subpage.__dict__})
         items.append((url, li, True))
     for episode in episodes:
         xbmc.log(str(episode.__dict__), xbmc.LOGDEBUG)
         li = xbmcgui.ListItem(label=episode.title, offscreen=True)
         li.setProperty("IsPlayable", "true")
+        if image:
+            li.setArt({"thumb": image, "fanart": image})
+        info = {"title": episode.title, "genre": "Radio", "year": episode.date.year}
+        if metadata:
+            if metadata.title:
+                info["album"] = metadata.title
+            if metadata.host:
+                info["artist"] = metadata.host
+            if metadata.description:
+                info["plot"] = metadata.description
+        li.setInfo("audio", info)
         url = build_url({"mode": "stream", "url": episode.source})
         items.append((url, li, False))
     xbmcplugin.addDirectoryItems(HANDLE, items, len(items))
@@ -113,17 +142,18 @@ def route() -> None:
             xbmc.log(f"plugin.audio.wfmu: {error}", xbmc.LOGERROR)
             fail(MSG_CANNOT_REACH)
             return
-        build_shows_screen(shows)
+        build_shows_screen(shows, fetch_show_index())
     elif mode == ["playlist"] and source:
         try:
             show_page = get_page("https://wfmu.org" + source[0])
             episodes = parse_show_page(show_page)
             subpages = parse_show_subpages(show_page)
+            metadata = parse_show_metadata(show_page)
         except Exception as error:  # noqa: BLE001 - network / parse failure
             xbmc.log(f"plugin.audio.wfmu: {error}", xbmc.LOGERROR)
             fail(MSG_CANNOT_LOAD)
             return
-        build_episodes_screen(episodes, subpages)
+        build_episodes_screen(episodes, subpages, metadata)
     elif mode == ["stream"]:
         play_stream(args["url"][0])
 

@@ -38,6 +38,19 @@ Older episodes also offer a `/listen.m3u` playlist, but that can be a legacy
 Resolving every episode up front would mean hundreds of requests per show, so
 it is deferred to `resolve_media_url()` in `utils.py`.
 
+## Show descriptions and artwork
+
+Show pages also carry a blurb and often a picture. `parse_show_metadata()` reads
+them (title, host, description, image), and `tools/build_show_index.py` scrapes
+every show into `docs/shows.json`, served from Pages. The root listing fetches
+that index (best effort) and sets each show's `thumb`/`fanart` and
+`plot`/`artist`; opening a show re-reads the page itself, so newly added shows
+are covered too.
+
+Coverage is partial and the markup is inconsistent: currently ~430/497 shows
+yield a clean description and ~245 have artwork. Shows without them simply fall
+back to the add-on icon and no plot.
+
 ## Add-on repository
 
 `tools/build_repo.py` packages each add-on as `<id>/<id>-<version>.zip` and
@@ -49,6 +62,9 @@ changing an add-on's version or files, rebuild and commit:
 python tools/build_repo.py
 git add docs && git commit -m "Rebuild repository"
 ```
+
+`tools/build_show_index.py` builds `docs/shows.json` (the per-show metadata
+index); a scheduled GitHub Actions workflow refreshes it weekly.
 
 ## Development
 

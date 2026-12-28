@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.4" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.5" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -17,6 +17,8 @@
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.5 (2026-12)
+ - Show a description, picture and host for each series
 v1.0.4 (2026-12)
  - Move user-facing messages into strings.po for translation
 v1.0.3 (2026-12)

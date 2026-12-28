@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from utils import EpisodeMediaLink, PlaylistLink
+from utils import EpisodeMediaLink, PlaylistLink, ShowMetadata
 
 
 def _items(kodi):
@@ -17,12 +17,39 @@ def test_root_lists_shows(load_main, kodi, monkeypatch):
         "parse_shows_page",
         lambda page: [PlaylistLink("A Show", "desc", "/playlists/AS")],
     )
+    monkeypatch.setattr(main, "fetch_show_index", lambda *a, **k: {})
     main.run()
     names = [call[0] for call in kodi.calls]
     assert "addDirectoryItems" in names and "endOfDirectory" in names
     items = _items(kodi)
     assert items[0][2] is True
     assert items[0][1].is_folder is True
+
+
+def test_root_applies_show_metadata(load_main, kodi, monkeypatch):
+    main = load_main("")
+    monkeypatch.setattr(main, "get_page", lambda url: object())
+    monkeypatch.setattr(
+        main,
+        "parse_shows_page",
+        lambda page: [PlaylistLink("A Show", "", "/playlists/AS")],
+    )
+    monkeypatch.setattr(
+        main,
+        "fetch_show_index",
+        lambda *a, **k: {
+            "/playlists/AS": {
+                "description": "A blurb",
+                "host": "A Host",
+                "image": "https://img/x.jpg",
+            }
+        },
+    )
+    main.run()
+    item = _items(kodi)[0][1]
+    assert item.art["thumb"] == "https://img/x.jpg"
+    assert item.info["plot"] == "A blurb"
+    assert item.info["artist"] == "A Host"
 
 
 def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch):
@@ -42,11 +69,21 @@ def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch):
         "parse_show_subpages",
         lambda page: [PlaylistLink("2021 playlists", "", "/playlists/BZ2021")],
     )
+    monkeypatch.setattr(
+        main,
+        "parse_show_metadata",
+        lambda page: ShowMetadata(
+            title="BZ", host="A Host", description="A blurb", image="https://img/bz.jpg"
+        ),
+    )
     main.run()
     items = _items(kodi)
     assert len(items) == 2
     assert items[0][2] is True  # year folder
     assert items[1][2] is False  # playable episode
+    assert items[1][1].art["thumb"] == "https://img/bz.jpg"
+    assert items[1][1].info["album"] == "BZ"
+    assert items[1][1].info["artist"] == "A Host"
 
 
 def test_stream_resolves(load_main, kodi, monkeypatch):

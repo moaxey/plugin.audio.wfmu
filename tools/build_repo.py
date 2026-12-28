@@ -56,9 +56,13 @@ def addon_element(addon_xml: Path) -> str:
 
 
 def main() -> int:
-    if DOCS.exists():
-        shutil.rmtree(DOCS)
-    DOCS.mkdir(parents=True)
+    # Only remove what this script owns, so sibling generated files such as
+    # shows.json (see tools/build_show_index.py) survive a rebuild.
+    DOCS.mkdir(parents=True, exist_ok=True)
+    for addon_id in ADDONS:
+        shutil.rmtree(DOCS / addon_id, ignore_errors=True)
+    (DOCS / "addons.xml").unlink(missing_ok=True)
+    (DOCS / "addons.xml.md5").unlink(missing_ok=True)
     # Stop GitHub Pages' Jekyll from touching the generated files.
     (DOCS / ".nojekyll").write_text("")
 

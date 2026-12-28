@@ -13,6 +13,8 @@ class _ListItem:
         self.path = path
         self.offscreen = offscreen
         self.properties = {}
+        self.art = {}
+        self.info = {}
         self.is_folder = False
 
     def setIsFolder(self, value):
@@ -20,6 +22,12 @@ class _ListItem:
 
     def setProperty(self, key, value):
         self.properties[key] = value
+
+    def setArt(self, art):
+        self.art.update(art)
+
+    def setInfo(self, info_type, info):
+        self.info.update(info)
 
 
 class _Dialog:

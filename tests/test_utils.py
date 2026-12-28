@@ -11,6 +11,8 @@ from utils import (
     parse_episode_date,
     media_url_from_player_page,
     player_start_offset,
+    parse_show_metadata,
+    fetch_show_index,
     resolve_media_url,
     is_playlist_anchor,
 )
@@ -219,6 +221,77 @@ def test_media_url_from_player_page_missing_src():
 
 def test_media_url_from_player_page_without_player():
     assert media_url_from_player_page(BeautifulSoup("<body></body>", "html.parser")) is None
+
+
+def test_parse_show_metadata_from_everything_block():
+    html = (
+        '<html><head><meta property="og:image" content="https://img/og.jpg"></head>'
+        '<body><h2>Airborne Event: Playlists and Archives</h2>'
+        '<div class="everything">'
+        '<p align="center"><img src="https://img/banner.jpg"></p>'
+        '<p><font size="-1"><b>You see a blanket on the ground.</b></font></p>'
+        '<div><b>On <a href="/">WFMU</a> | 91.1 FM</b></div>'
+        '</div><div class="showlist"></div></body></html>'
+    )
+    meta = parse_show_metadata(BeautifulSoup(html, "html.parser"))
+    assert meta.title == "Airborne Event"
+    assert meta.description == "You see a blanket on the ground."
+    assert meta.image == "https://img/og.jpg"
+
+
+def test_parse_show_metadata_header_fallback():
+    html = (
+        '<body><h2>Acid Jazz Hands with Bronwyn Bishop: Playlists and Archives</h2>'
+        "View Bronwyn Bishop's profile "
+        "Musical theater from off the beaten path and beyond. "
+        '<div class="showlist"></div></body>'
+    )
+    meta = parse_show_metadata(BeautifulSoup(html, "html.parser"))
+    assert meta.title == "Acid Jazz Hands with Bronwyn Bishop"
+    assert meta.host == "Bronwyn Bishop"
+    assert meta.description == "Musical theater from off the beaten path and beyond."
+
+
+def test_parse_show_metadata_relative_image():
+    html = (
+        '<body><h2>Some Show: Archives</h2>'
+        '<img src="/Playlists/HT/pic.jpg">'
+        '<div class="showlist"></div></body>'
+    )
+    meta = parse_show_metadata(BeautifulSoup(html, "html.parser"))
+    assert meta.image == "https://wfmu.org/Playlists/HT/pic.jpg"
+
+
+def test_parse_show_metadata_rejects_noise():
+    html = (
+        '<body><h2>Some Show: Archives</h2>'
+        "View Someone's profile WFMU LIVE Audio Streams ( Get help ): Pop-up"
+        '<div class="showlist"></div></body>'
+    )
+    meta = parse_show_metadata(BeautifulSoup(html, "html.parser"))
+    assert meta.description == ""
+
+
+def test_fetch_show_index(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"shows": {"/playlists/WP": {"title": "WP"}}}
+
+    monkeypatch.setattr("utils.requests.get", lambda *a, **k: FakeResponse())
+    assert fetch_show_index("http://example/shows.json") == {
+        "/playlists/WP": {"title": "WP"}
+    }
+
+
+def test_fetch_show_index_handles_errors(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr("utils.requests.get", boom)
+    assert fetch_show_index("http://example/shows.json") == {}
 
 
 def test_player_start_offset_defaults():
