@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,8 +48,9 @@ def main() -> int:
             if data:
                 result[source] = data
 
+    # No timestamp: the file must be byte-stable when the data is unchanged so
+    # the weekly workflow only commits real changes.
     payload = {
-        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "count": len(result),
         "shows": result,
     }
