@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.11" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.12" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -17,39 +17,12 @@
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.12 (2026-12)
+ - Keep the add-on's news within the repository's 1500-character limit
 v1.0.11 (2026-12)
  - Stop the seek helper promptly when Kodi is shutting down
 v1.0.10 (2026-12)
  - Start episodes at their point within the shared archive, muted while seeking
-v1.0.9 (2026-12)
- - Ship the show descriptions/artwork inside the add-on instead of downloading
-   them from the author's GitHub (add-on rules)
- - Start shared archives at the right point, skip impossible dates, and stop an
-   untitled episode inheriting the previous title
-v1.0.8 (2026-12)
- - Use the non-deprecated InfoTagMusic API for list item info
-v1.0.7 (2026-12)
- - List episodes that WFMU has on record but no audio for (e.g. Alan Watts),
-   and explain when a show has no episodes at all
-v1.0.6 (2026-12)
- - WFMU logo as the add-on icon and fanart
-v1.0.5 (2026-12)
- - Show a description, picture and host for each series
-v1.0.4 (2026-12)
- - Move user-facing messages into strings.po for translation
-v1.0.3 (2026-12)
- - Handle network failures with a message instead of a Python error
- - Add request timeouts so a stalled server cannot hang Kodi
- - Metadata/style fixes for the official repository
-v1.0.2 (2026-12)
- - Fix empty episode lists for shows that use older page layouts
-   (e.g. Teenage Wasteland, Choking On Cufflinks, Hova, Incorrect Music)
-v1.0.1 (2026-12)
- - Fix a crash when opening some shows' archive lists (e.g. Airborne Event)
-v1.0.0 (2026-12)
- - First public release
- - Browse WFMU DJ shows and their per-year archive pages
- - Streams resolved through the AccuPlayer, with legacy m3u fallback
         </news>
         <assets>
             <icon>icon.png</icon>
