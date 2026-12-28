@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import List, Optional
-import os
 import sys
 import threading
 import time
@@ -13,9 +12,7 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 import xbmcplugin
-import xbmcvfs
 
-from resources.lib.offsets import OffsetCache, episode_key
 from utils import (
     get_page,
     parse_shows_page,
@@ -42,30 +39,8 @@ MSG_GENERIC = 32004
 MSG_NO_AUDIO = 32005
 MSG_NO_EPISODES = 32006
 
-# Resolve the newest N episodes' offsets while building the list (a short
-# blocking step) so they start at the offset with no initial blast; the rest
-# are filled in by the background workers.
-SYNC_RESOLVE_LIMIT = 24
-
 # Get the plugin handle as an integer number.
 HANDLE = int(sys.argv[1])
-
-_OFFSETS: Optional[OffsetCache] = None
-
-
-def offset_cache() -> OffsetCache:
-    """The shared start-offset cache, filled in the background."""
-    global _OFFSETS
-    if _OFFSETS is None:
-        profile = xbmcvfs.translatePath(
-            "special://profile/addon_data/plugin.audio.wfmu/"
-        )
-        _OFFSETS = OffsetCache(
-            os.path.join(profile, "offsets.json"),
-            fetch_offset=lambda source: resolve_media(source)[1],
-            abort=xbmc.Monitor().abortRequested,
-        )
-    return _OFFSETS
 
 
 def string(string_id: int) -> str:
@@ -118,6 +93,13 @@ def seek_when_playing(offset: int, unmute: bool = False) -> None:
                 try:
                     if player.isPlaying():
                         player.seekTime(offset)
+                        # Hold the mute until the seek lands, or the preceding
+                        # programme is heard between the seek and the jump.
+                        settle = time.monotonic() + 4
+                        while time.monotonic() < settle:
+                            if player.getTime() >= offset - 2:
+                                break
+                            monitor.waitForAbort(0.1)
                         return
                 except Exception:  # noqa: BLE001 - player may not be ready yet
                     return
@@ -166,21 +148,10 @@ def build_episodes_screen(
             li.setArt({"fanart": image})
         url = build_url({"mode": "playlist", **subpage.__dict__})
         items.append((url, li, True))
-    cache = offset_cache()
-    entries = [(episode_key(episode.source), episode.source) for episode in episodes]
-    entries = [entry for entry in entries if entry[0]]
-    # Resolve the newest episodes now so playback starts at the offset (Kodi
-    # only honours StartOffset on the item returned here); the rest fill in
-    # from the background workers.
-    cache.resolve(entries[:SYNC_RESOLVE_LIMIT])
-    cache.prefetch(entries)
     for episode in episodes:
         xbmc.log(str(episode.__dict__), xbmc.LOGDEBUG)
         li = xbmcgui.ListItem(label=episode.title, offscreen=True)
         li.setProperty("IsPlayable", "true")
-        offset = cache.get(episode_key(episode.source))
-        if offset:
-            li.setProperty("StartOffset", str(offset))
         if image:
             li.setArt({"thumb": image, "fanart": image})
         info = {"title": episode.title, "genre": "Radio", "year": episode.date.year}
@@ -223,10 +194,6 @@ def play_stream(url: str) -> None:
         )
         xbmcplugin.setResolvedUrl(HANDLE, False, listitem=xbmcgui.ListItem())
         return
-    if offset:
-        # Remember it so a later listing starts this episode at the right
-        # point; Kodi drops an offset set on a resolved item.
-        offset_cache().set(episode_key(url), offset)
     xbmc.log(f"Resolved stream: {media_url} (+{offset}s)", xbmc.LOGDEBUG)
     play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
     if offset:

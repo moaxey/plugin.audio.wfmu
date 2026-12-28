@@ -150,16 +150,12 @@ class KodiStubs:
         self.xbmcaddon = types.ModuleType("xbmcaddon")
         self.xbmcaddon.Addon = lambda *args, **kwargs: _Addon()
 
-        self.xbmcvfs = types.ModuleType("xbmcvfs")
-        self.xbmcvfs.translatePath = lambda path: _PROFILE_DIR + "/"
-
         sys.modules.update(
             {
                 "xbmc": self.xbmc,
                 "xbmcgui": self.xbmcgui,
                 "xbmcplugin": self.xbmcplugin,
                 "xbmcaddon": self.xbmcaddon,
-                "xbmcvfs": self.xbmcvfs,
             }
         )
 
