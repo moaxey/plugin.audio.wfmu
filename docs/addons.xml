@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.9" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.10" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -17,6 +17,8 @@
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.10 (2026-12)
+ - Start episodes at their point within the shared archive, muted while seeking
 v1.0.9 (2026-12)
  - Ship the show descriptions/artwork inside the add-on instead of downloading
    them from the author's GitHub (add-on rules)
