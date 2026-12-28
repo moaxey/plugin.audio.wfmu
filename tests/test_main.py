@@ -1,6 +1,7 @@
 """Plugin routing/screens, exercised with stubbed Kodi modules."""
 
 from datetime import datetime
+import time
 
 import pytest
 
@@ -209,6 +210,22 @@ def test_stream_stores_offset(load_main, kodi, monkeypatch, cache):
     )
     main.run()
     assert cache.get("1:2") == 457
+
+
+def test_stream_seeks_to_offset(load_main, kodi, monkeypatch, cache):
+    main = load_main(
+        "?mode=stream&url=https%3a%2f%2fwfmu.org%2fflashplayer.php%3fshow%3d1%26archive%3d2"
+    )
+    _use_cache(monkeypatch, main, cache)
+    monkeypatch.setattr(
+        main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 457)
+    )
+    main.run()
+    for _ in range(100):
+        if kodi.player.seeks:
+            break
+        time.sleep(0.01)
+    assert kodi.player.seeks == [457]
 
 
 def test_stream_reports_error(load_main, kodi, monkeypatch):

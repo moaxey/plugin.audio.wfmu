@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import List, Optional
 import os
 import sys
+import threading
+import time
 import urllib
 
 import xbmc
@@ -89,6 +91,33 @@ def apply_music_info(li: "xbmcgui.ListItem", info: dict) -> None:
         tag.setGenres([info["genre"]])
     if info.get("year"):
         tag.setYear(int(info["year"]))
+
+
+def seek_when_playing(offset: int) -> None:
+    """Seek once playback starts.
+
+    Kodi does not apply a start offset set on the item a plugin hands to
+    ``setResolvedUrl`` (CPluginDirectory::GetPluginResult copies path/info
+    only), and a listing item's offset is only known once it has been cached,
+    so the reliable place is just after playback begins.
+    """
+
+    def worker():
+        player = xbmc.Player()
+        monitor = xbmc.Monitor()
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if monitor.abortRequested():
+                return
+            try:
+                if player.isPlaying():
+                    player.seekTime(offset)
+                    return
+            except Exception:  # noqa: BLE001 - player may not be ready yet
+                return
+            monitor.waitForAbort(0.2)
+
+    threading.Thread(target=worker, name="wfmu-seek", daemon=True).start()
 
 
 def build_shows_screen(shows: List[PlaylistLink], metadata: dict) -> None:
@@ -194,6 +223,8 @@ def play_stream(url: str) -> None:
     xbmc.log(f"Resolved stream: {media_url} (+{offset}s)", xbmc.LOGDEBUG)
     play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
     xbmcplugin.setResolvedUrl(HANDLE, True, listitem=play_item)
+    if offset:
+        seek_when_playing(offset)
 
 
 def route() -> None:

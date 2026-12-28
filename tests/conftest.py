@@ -69,6 +69,17 @@ class _Monitor:
         return False
 
 
+class _Player:
+    def __init__(self):
+        self.seeks = []
+
+    def isPlaying(self):
+        return True
+
+    def seekTime(self, seconds):
+        self.seeks.append(seconds)
+
+
 class _Dialog:
     def __init__(self):
         self.notifications = []
@@ -111,6 +122,8 @@ class KodiStubs:
         self.xbmc.log = lambda message, level=0: self.logs.append((level, message))
         self.xbmc.Monitor = _Monitor
         self.xbmc.LOGINFO = 1
+        self.player = _Player()
+        self.xbmc.Player = lambda: self.player
 
         self.xbmcgui = types.ModuleType("xbmcgui")
         self.xbmcgui.ListItem = self._listitem
