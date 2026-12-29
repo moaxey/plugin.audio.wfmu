@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -95,6 +96,28 @@ def resolve_media(url: str) -> Tuple[Optional[str], int]:
         return None, 0
     page = BeautifulSoup(response.text, "html.parser")
     return media_url_from_player_page(page), player_start_offset(page)
+
+
+def _safe_resolve(source: str) -> Tuple[Optional[str], int]:
+    try:
+        return resolve_media(source)
+    except Exception:  # noqa: BLE001 - a single failure must not fail the batch
+        return None, 0
+
+
+def resolve_media_many(sources, workers: int = 16) -> dict:
+    """Resolve several listen links concurrently.
+
+    Returns ``{source: (media_url, start_offset)}``. Used when building a
+    listing so episodes can be handed to Kodi as direct media items (Kodi
+    honours StartOffset on a plain item, unlike a plugin-resolved one).
+    """
+    unique = list(dict.fromkeys(source for source in sources if source))
+    if not unique:
+        return {}
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        results = list(pool.map(_safe_resolve, unique))
+    return dict(zip(unique, results))
 
 
 def resolve_media_url(url: str) -> Optional[str]:

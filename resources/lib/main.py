@@ -21,6 +21,7 @@ from utils import (
     parse_show_metadata,
     load_show_index,
     resolve_media,
+    resolve_media_many,
     ShowMetadata,
     PlaylistLink,
     build_url,
@@ -38,6 +39,11 @@ MSG_CANNOT_PLAY = 32003
 MSG_GENERIC = 32004
 MSG_NO_AUDIO = 32005
 MSG_NO_EPISODES = 32006
+
+# Resolve the newest N episodes' media while building the list, so they can be
+# handed to Kodi as direct items with a StartOffset (no seek, no mute). The
+# rest keep the plugin url and are resolved on play.
+SYNC_RESOLVE_LIMIT = 24
 
 # Get the plugin handle as an integer number.
 HANDLE = int(sys.argv[1])
@@ -148,6 +154,9 @@ def build_episodes_screen(
             li.setArt({"fanart": image})
         url = build_url({"mode": "playlist", **subpage.__dict__})
         items.append((url, li, True))
+    direct = resolve_media_many(
+        [e.source for e in episodes[:SYNC_RESOLVE_LIMIT] if e.source]
+    )
     for episode in episodes:
         xbmc.log(str(episode.__dict__), xbmc.LOGDEBUG)
         li = xbmcgui.ListItem(label=episode.title, offscreen=True)
@@ -163,12 +172,17 @@ def build_episodes_screen(
             if metadata.description:
                 info["comment"] = metadata.description
         apply_music_info(li, info)
-        # Episodes WFMU lists without an archive get a "nothing to play" action.
-        url = (
-            build_url({"mode": "stream", "url": episode.source})
-            if episode.source
-            else build_url({"mode": "unavailable"})
-        )
+        media = direct.get(episode.source) if episode.source else None
+        if media and media[0]:
+            # A direct media item, so Kodi seeks to StartOffset itself.
+            url = media[0]
+            if media[1]:
+                li.setProperty("StartOffset", str(media[1]))
+        elif episode.source:
+            url = build_url({"mode": "stream", "url": episode.source})
+        else:
+            # Episodes WFMU lists without an archive get a "nothing to play" action.
+            url = build_url({"mode": "unavailable"})
         items.append((url, li, False))
     if not items:
         # Nothing at all to show; explain instead of presenting an empty folder.

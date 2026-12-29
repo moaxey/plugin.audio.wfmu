@@ -88,6 +88,24 @@ def test_playlist_lists_subpages_and_episodes(load_main, kodi, monkeypatch):
     assert items[1][1].info["album"] == "BZ"
 
 
+def test_playlist_uses_direct_media_for_newest(load_main, kodi, monkeypatch):
+    main = load_main("?mode=playlist&source=%2fplaylists%2fAY")
+    src = "https://wfmu.org/flashplayer.php?show=1&archive=2"
+    monkeypatch.setattr(main, "get_page", lambda url: object())
+    monkeypatch.setattr(
+        main, "parse_show_page", lambda page: [EpisodeMediaLink(datetime(2026, 7, 5), "Ep", src, "")]
+    )
+    monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
+    monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    monkeypatch.setattr(
+        main, "resolve_media_many", lambda sources, **k: {src: ("https://arch.wfmu.org/x.mp3", 457)}
+    )
+    main.run()
+    items = _items(kodi)
+    assert items[0][0] == "https://arch.wfmu.org/x.mp3"  # direct, not a plugin url
+    assert items[0][1].properties["StartOffset"] == "457"
+
+
 def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch):
     main = load_main("?mode=playlist&source=%2fplaylists%2fAZ")
     monkeypatch.setattr(main, "get_page", lambda url: object())
@@ -100,6 +118,7 @@ def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch):
     )
     monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
     monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    monkeypatch.setattr(main, "resolve_media_many", lambda sources, **k: {})
     main.run()
     items = _items(kodi)
     assert len(items) == 1
@@ -112,6 +131,7 @@ def test_empty_show_gets_a_message(load_main, kodi, monkeypatch):
     monkeypatch.setattr(main, "parse_show_page", lambda page: [])
     monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
     monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
+    monkeypatch.setattr(main, "resolve_media_many", lambda sources, **k: {})
     main.run()
     items = _items(kodi)
     assert len(items) == 1
