@@ -72,9 +72,13 @@ class _Monitor:
 class _Player:
     def __init__(self):
         self.seeks = []
+        self.playing = None
 
     def isPlaying(self):
         return True
+
+    def getPlayingFile(self):
+        return self.playing
 
     def seekTime(self, seconds):
         self.seeks.append(seconds)

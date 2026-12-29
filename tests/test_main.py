@@ -161,14 +161,27 @@ def test_stream_seeks_to_offset(load_main, kodi, monkeypatch):
     monkeypatch.setattr(
         main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 457)
     )
+    kodi.player.playing = "https://arch.wfmu.org/x.mp3"
     main.run()
     for _ in range(100):
-        if kodi.player.seeks and kodi.builtins.count("Mute") >= 2:
+        if kodi.player.seeks:
             break
         time.sleep(0.01)
     assert kodi.player.seeks == [457]
-    # muted while seeking, then unmuted
-    assert kodi.builtins == ["Mute", "Mute"]
+    assert kodi.builtins == []  # never touches the user's mute
+
+
+def test_stream_never_seeks_another_item(load_main, kodi, monkeypatch):
+    # Something else (e.g. a video) is playing: a seek would overwrite its
+    # resume point, so we must not touch it.
+    main = load_main("?mode=stream&url=x")
+    monkeypatch.setattr(
+        main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 457)
+    )
+    kodi.player.playing = "smb://nas/film.mkv"
+    main.run()
+    time.sleep(0.3)
+    assert kodi.player.seeks == []
 
 
 def test_stream_reports_error(load_main, kodi, monkeypatch):

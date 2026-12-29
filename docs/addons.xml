@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.12" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.13" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -17,12 +17,13 @@
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.13 (2026-12)
+ - Start the newest episodes at their point in the shared archive without
+   seeking or touching the mute state
+ - For older episodes the seek only touches the episode you picked; the mute
+   calls are gone
 v1.0.12 (2026-12)
  - Keep the add-on's news within the repository's 1500-character limit
-v1.0.11 (2026-12)
- - Stop the seek helper promptly when Kodi is shutting down
-v1.0.10 (2026-12)
- - Start episodes at their point within the shared archive, muted while seeking
         </news>
         <assets>
             <icon>icon.png</icon>

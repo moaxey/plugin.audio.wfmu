@@ -79,40 +79,36 @@ def apply_music_info(li: "xbmcgui.ListItem", info: dict) -> None:
         tag.setYear(int(info["year"]))
 
 
-def seek_when_playing(offset: int, unmute: bool = False) -> None:
-    """Seek once playback starts.
+def seek_when_playing(media_url: str, offset: int) -> None:
+    """Seek to the start offset, but only while *this* episode is playing.
 
-    Kodi applies a start offset neither on the item a plugin hands to
-    ``setResolvedUrl`` nor on the listing item, so playback begins at 0 and we
-    seek after it starts. The caller mutes first so the preceding programme is
-    not heard during the jump; we always unmute again, even on timeout.
+    Episodes older than the ones resolved when the list was built are handed
+    to Kodi as a plugin url, which loses the offset, so playback begins at 0
+    and we seek after it starts. The seek is guarded by the playing file so a
+    video playing elsewhere (whose resume point a seek would overwrite) is
+    never touched, and the user's mute state is left alone.
     """
+
+    def is_this_episode(playing: str) -> bool:
+        return bool(playing) and (
+            playing == media_url
+            or playing.startswith(media_url)
+            or media_url.startswith(playing)
+        )
 
     def worker():
         player = xbmc.Player()
         monitor = xbmc.Monitor()
         deadline = time.monotonic() + 20
-        try:
-            while time.monotonic() < deadline:
-                try:
-                    if player.isPlaying():
-                        player.seekTime(offset)
-                        # Hold the mute until the seek lands, or the preceding
-                        # programme is heard between the seek and the jump.
-                        settle = time.monotonic() + 4
-                        while time.monotonic() < settle:
-                            if player.getTime() >= offset - 2:
-                                break
-                            if monitor.waitForAbort(0.1):
-                                return
-                        return
-                except Exception:  # noqa: BLE001 - player may not be ready yet
+        while time.monotonic() < deadline:
+            try:
+                if player.isPlaying() and is_this_episode(player.getPlayingFile()):
+                    player.seekTime(offset)
                     return
-                if monitor.waitForAbort(0.2):
-                    return
-        finally:
-            if unmute:
-                xbmc.executebuiltin("Mute")
+            except Exception:  # noqa: BLE001 - player may not be ready yet
+                return
+            if monitor.waitForAbort(0.2):
+                return
 
     threading.Thread(target=worker, name="wfmu-seek", daemon=True).start()
 
@@ -210,12 +206,9 @@ def play_stream(url: str) -> None:
         return
     xbmc.log(f"Resolved stream: {media_url} (+{offset}s)", xbmc.LOGDEBUG)
     play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
-    if offset:
-        # Silence the preceding programme while we seek past it.
-        xbmc.executebuiltin("Mute")
     xbmcplugin.setResolvedUrl(HANDLE, True, listitem=play_item)
     if offset:
-        seek_when_playing(offset, unmute=True)
+        seek_when_playing(media_url, offset)
 
 
 def route() -> None:
