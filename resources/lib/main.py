@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import List, Optional
 import sys
-import threading
 import time
 import urllib
 
@@ -79,38 +78,37 @@ def apply_music_info(li: "xbmcgui.ListItem", info: dict) -> None:
         tag.setYear(int(info["year"]))
 
 
-def seek_when_playing(media_url: str, offset: int) -> None:
-    """Seek to the start offset, but only while *this* episode is playing.
+class EpisodePlayer(xbmc.Player):
+    """Notes when Kodi has started to play an item."""
+
+    started = False
+
+    def onAVStarted(self):
+        self.started = True
+
+
+def seek_when_playing(player: EpisodePlayer, offset: int) -> None:
+    """Seek once Kodi plays the item this call resolved, and no other.
 
     Episodes older than the ones resolved when the list was built are handed
     to Kodi as a plugin url, which loses the offset, so playback begins at 0
-    and we seek after it starts. The seek is guarded by the playing file so a
-    video playing elsewhere (whose resume point a seek would overwrite) is
-    never touched, and the user's mute state is left alone.
+    and we seek after it starts. We wait for Kodi's start event and match the
+    item it reports against this invocation's url, so a video, another
+    episode, or the same archive already playing is never seeked.
     """
-
-    def is_this_episode(playing: str) -> bool:
-        return bool(playing) and (
-            playing == media_url
-            or playing.startswith(media_url)
-            or media_url.startswith(playing)
-        )
-
-    def worker():
-        player = xbmc.Player()
-        monitor = xbmc.Monitor()
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            try:
-                if player.isPlaying() and is_this_episode(player.getPlayingFile()):
-                    player.seekTime(offset)
-                    return
-            except Exception:  # noqa: BLE001 - player may not be ready yet
+    item_path = sys.argv[0] + sys.argv[2]
+    monitor = xbmc.Monitor()
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not monitor.waitForAbort(0.1):
+        if not player.started:
+            continue
+        player.started = False
+        try:
+            if player.getPlayingItem().getPath() == item_path:
+                player.seekTime(offset)
                 return
-            if monitor.waitForAbort(0.2):
-                return
-
-    threading.Thread(target=worker, name="wfmu-seek", daemon=True).start()
+        except RuntimeError:  # playback has already stopped again
+            continue
 
 
 def build_shows_screen(shows: List[PlaylistLink], metadata: dict) -> None:
@@ -151,7 +149,8 @@ def build_episodes_screen(
         url = build_url({"mode": "playlist", **subpage.__dict__})
         items.append((url, li, True))
     direct = resolve_media_many(
-        [e.source for e in episodes[:SYNC_RESOLVE_LIMIT] if e.source]
+        [e.source for e in episodes[:SYNC_RESOLVE_LIMIT] if e.source],
+        xbmc.Monitor(),
     )
     for episode in episodes:
         xbmc.log(str(episode.__dict__), xbmc.LOGDEBUG)
@@ -206,9 +205,12 @@ def play_stream(url: str) -> None:
         return
     xbmc.log(f"Resolved stream: {media_url} (+{offset}s)", xbmc.LOGDEBUG)
     play_item = xbmcgui.ListItem(path=media_url, offscreen=True)
+    # Create the player before the url is handed over, so it sees the start
+    # event for this item and nothing else.
+    player = EpisodePlayer()
     xbmcplugin.setResolvedUrl(HANDLE, True, listitem=play_item)
     if offset:
-        seek_when_playing(media_url, offset)
+        seek_when_playing(player, offset)
 
 
 def route() -> None:

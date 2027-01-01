@@ -14,6 +14,7 @@ from utils import (
     parse_show_metadata,
     load_show_index,
     resolve_media_url,
+    resolve_media_many,
     is_playlist_anchor,
 )
 
@@ -388,3 +389,65 @@ def test_resolve_media_url_from_m3u():
     assert url is not None
     assert url.startswith("http")
     assert url.endswith(".mp3")
+
+
+def test_resolve_media_many_resolves_all(monkeypatch):
+    monkeypatch.setattr(
+        "utils.resolve_media", lambda source, timeout=20: ("media:" + source, 1)
+    )
+
+    class _Never:
+        def waitForAbort(self, timeout=0):
+            return False
+
+    result = resolve_media_many(["a", "b", "a"], _Never())
+    assert result == {"a": ("media:a", 1), "b": ("media:b", 1)}
+
+
+def test_resolve_media_many_stops_on_abort(monkeypatch):
+    import threading
+
+    gate = threading.Event()
+
+    def slow(source, timeout=20):
+        gate.wait(5)
+        return "media:" + source, 1
+
+    monkeypatch.setattr("utils.resolve_media", slow)
+
+    class _Abort:
+        def waitForAbort(self, timeout=0):
+            return True
+
+    try:
+        result = resolve_media_many(["a", "b"], _Abort())
+    finally:
+        gate.set()
+    assert result == {}
+
+
+def test_resolve_media_many_gives_up_after_limit(monkeypatch):
+    import threading
+    import time as _time
+
+    gate = threading.Event()
+
+    def slow(source, timeout=20):
+        gate.wait(5)
+        return "media:" + source, 1
+
+    monkeypatch.setattr("utils.resolve_media", slow)
+
+    class _Wait:
+        def waitForAbort(self, timeout=0):
+            _time.sleep(timeout)
+            return False
+
+    try:
+        start = _time.monotonic()
+        result = resolve_media_many(["a", "b"], _Wait(), limit=0.3)
+        elapsed = _time.monotonic() - start
+    finally:
+        gate.set()
+    assert result == {}
+    assert elapsed < 2

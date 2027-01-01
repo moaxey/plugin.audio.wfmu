@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addons>
-<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.13" provider-name="moaxey">
+<addon id="plugin.audio.wfmu" name="WFMU Archives" version="1.0.14" provider-name="moaxey">
     <requires>
         <import addon="xbmc.python" version="3.0.1" />
         <import addon="script.module.beautifulsoup4" version="4.9.3"/>
@@ -17,6 +17,10 @@
         <email>support@mathewoak.es</email>
         <source>https://github.com/moaxey/plugin.audio.wfmu</source>
         <news>
+v1.0.14 (2027-01)
+ - Quitting Kodi while a show's episode list is loading no longer hangs
+ - Episodes that begin partway into a shared archive now reach their start
+   point, and a video or another episode is never seeked
 v1.0.13 (2026-12)
  - Start the newest episodes at their point in the shared archive without
    seeking or touching the mute state

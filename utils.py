@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 import json
 import os
+import queue
 import re
 import sys
+import threading
+import time
 from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
@@ -69,7 +71,7 @@ class EpisodeMediaLink:
     playlist: str
 
 
-def resolve_media(url: str) -> Tuple[Optional[str], int]:
+def resolve_media(url: str, timeout: int = 20) -> Tuple[Optional[str], int]:
     """Resolve a listen link to ``(media_url, start_offset_seconds)``.
 
     ``/listen.m3u`` returns a one-line m3u playlist (already offset by the
@@ -84,7 +86,7 @@ def resolve_media(url: str) -> Tuple[Optional[str], int]:
         if show and archive:
             # Skip the flashplayer -> archiveplayer redirect.
             url = f"{WFMU_BASE}/archiveplayer/?show={show}&archive={archive}"
-    response = _SESSION.get(url, timeout=20)
+    response = _SESSION.get(url, timeout=timeout)
     response.raise_for_status()
     content_type = response.headers.get("content-type", "")
     body = response.text.strip()
@@ -100,24 +102,49 @@ def resolve_media(url: str) -> Tuple[Optional[str], int]:
 
 def _safe_resolve(source: str) -> Tuple[Optional[str], int]:
     try:
-        return resolve_media(source)
+        return resolve_media(source, timeout=5)
     except Exception:  # noqa: BLE001 - a single failure must not fail the batch
         return None, 0
 
 
-def resolve_media_many(sources, workers: int = 16) -> dict:
-    """Resolve several listen links concurrently.
+def resolve_media_many(sources, monitor, workers: int = 16, limit: int = 8) -> dict:
+    """Resolve several listen links at once, for at most ``limit`` seconds.
 
     Returns ``{source: (media_url, start_offset)}``. Used when building a
     listing so episodes can be handed to Kodi as direct media items (Kodi
     honours StartOffset on a plain item, unlike a plugin-resolved one).
+
+    Plain daemon threads, not a pool: a lookup that does not answer must not
+    hold Kodi's exit, and ``monitor`` stops the wait when Kodi quits. Episodes
+    that are not looked up in time keep their plugin url and are resolved on
+    play.
     """
-    unique = list(dict.fromkeys(source for source in sources if source))
-    if not unique:
-        return {}
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        results = list(pool.map(_safe_resolve, unique))
-    return dict(zip(unique, results))
+    todo = queue.SimpleQueue()
+    for source in dict.fromkeys(source for source in sources if source):
+        todo.put(source)
+    found = {}
+    stop = threading.Event()
+
+    def worker():
+        while not stop.is_set():
+            try:
+                source = todo.get_nowait()
+            except queue.Empty:
+                return
+            found[source] = _safe_resolve(source)
+
+    threads = [
+        threading.Thread(target=worker, daemon=True)
+        for _ in range(min(workers, todo.qsize()))
+    ]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + limit
+    while time.monotonic() < deadline and any(t.is_alive() for t in threads):
+        if monitor.waitForAbort(0.1):
+            break
+    stop.set()
+    return dict(found)
 
 
 def resolve_media_url(url: str) -> Optional[str]:

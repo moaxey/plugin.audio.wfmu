@@ -1,7 +1,6 @@
 """Plugin routing/screens, exercised with stubbed Kodi modules."""
 
 from datetime import datetime
-import time
 
 import pytest
 
@@ -98,7 +97,7 @@ def test_playlist_uses_direct_media_for_newest(load_main, kodi, monkeypatch):
     monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
     monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
     monkeypatch.setattr(
-        main, "resolve_media_many", lambda sources, **k: {src: ("https://arch.wfmu.org/x.mp3", 457)}
+        main, "resolve_media_many", lambda sources, *a, **k: {src: ("https://arch.wfmu.org/x.mp3", 457)}
     )
     main.run()
     items = _items(kodi)
@@ -118,7 +117,7 @@ def test_playlist_marks_episodes_without_audio(load_main, kodi, monkeypatch):
     )
     monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
     monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
-    monkeypatch.setattr(main, "resolve_media_many", lambda sources, **k: {})
+    monkeypatch.setattr(main, "resolve_media_many", lambda sources, *a, **k: {})
     main.run()
     items = _items(kodi)
     assert len(items) == 1
@@ -131,7 +130,7 @@ def test_empty_show_gets_a_message(load_main, kodi, monkeypatch):
     monkeypatch.setattr(main, "parse_show_page", lambda page: [])
     monkeypatch.setattr(main, "parse_show_subpages", lambda page: [])
     monkeypatch.setattr(main, "parse_show_metadata", lambda page: ShowMetadata())
-    monkeypatch.setattr(main, "resolve_media_many", lambda sources, **k: {})
+    monkeypatch.setattr(main, "resolve_media_many", lambda sources, *a, **k: {})
     main.run()
     items = _items(kodi)
     assert len(items) == 1
@@ -161,27 +160,63 @@ def test_stream_seeks_to_offset(load_main, kodi, monkeypatch):
     monkeypatch.setattr(
         main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 457)
     )
-    kodi.player.playing = "https://arch.wfmu.org/x.mp3"
     main.run()
-    for _ in range(100):
-        if kodi.player.seeks:
-            break
-        time.sleep(0.01)
-    assert kodi.player.seeks == [457]
+    # The plugin waits for Kodi's start event, then seeks the item it resolved.
+    assert kodi.players[-1].seeks == [457]
     assert kodi.builtins == []  # never touches the user's mute
 
 
+def test_seek_waits_for_the_start_event(load_main, kodi, monkeypatch):
+    # Nothing was playing: the seek must not go out before Kodi opens the
+    # stream and reports that this item started.
+    main = load_main("?mode=stream&url=x")
+    player = main.EpisodePlayer()
+    player.started = False
+
+    class FlipMonitor:
+        def __init__(self):
+            self.calls = 0
+
+        def waitForAbort(self, timeout=0):
+            self.calls += 1
+            if self.calls == 1:
+                player.started = True  # Kodi starts the item while we wait
+                return False
+            return True
+
+    monkeypatch.setattr(main.xbmc, "Monitor", lambda: FlipMonitor())
+    main.seek_when_playing(player, 457)
+    assert player.seeks == [457]
+
+
 def test_stream_never_seeks_another_item(load_main, kodi, monkeypatch):
-    # Something else (e.g. a video) is playing: a seek would overwrite its
-    # resume point, so we must not touch it.
+    # Something else (e.g. a video) started: a seek would overwrite its resume
+    # point, so we must not touch it.
     main = load_main("?mode=stream&url=x")
     monkeypatch.setattr(
         main, "resolve_media", lambda url: ("https://arch.wfmu.org/x.mp3", 457)
     )
-    kodi.player.playing = "smb://nas/film.mkv"
+
+    class OtherItem:
+        def getPath(self):
+            return "smb://nas/film.mkv"
+
+    class OtherPlayer(main.EpisodePlayer):
+        def getPlayingItem(self):
+            return OtherItem()
+
+    class OneShotMonitor:
+        def __init__(self):
+            self.calls = 0
+
+        def waitForAbort(self, timeout=0):
+            self.calls += 1
+            return self.calls >= 2
+
+    monkeypatch.setattr(main, "EpisodePlayer", OtherPlayer)
+    monkeypatch.setattr(main.xbmc, "Monitor", lambda: OneShotMonitor())
     main.run()
-    time.sleep(0.3)
-    assert kodi.player.seeks == []
+    assert kodi.players[-1].seeks == []
 
 
 def test_stream_reports_error(load_main, kodi, monkeypatch):

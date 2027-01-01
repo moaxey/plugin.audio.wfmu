@@ -69,10 +69,25 @@ class _Monitor:
         return False
 
 
+class _PlayItem:
+    def __init__(self, path):
+        self.path = path
+
+    def getPath(self):
+        return self.path
+
+
 class _Player:
+    # Every Player the add-on creates, so tests can inspect the seek calls.
+    instances = []
+
     def __init__(self):
         self.seeks = []
         self.playing = None
+        self.started = True  # simulate onAVStarted having already fired
+        query = sys.argv[2] if len(sys.argv) > 2 else ""
+        self.item_path = sys.argv[0] + query
+        _Player.instances.append(self)
 
     def isPlaying(self):
         return True
@@ -80,8 +95,14 @@ class _Player:
     def getPlayingFile(self):
         return self.playing
 
+    def getPlayingItem(self):
+        return _PlayItem(self.item_path)
+
     def seekTime(self, seconds):
         self.seeks.append(seconds)
+
+    def onAVStarted(self):
+        self.started = True
 
 
 class _Dialog:
@@ -113,6 +134,7 @@ class KodiStubs:
         self.listitems = []
         self.builtins = []
         self.dialog = _Dialog()
+        _Player.instances.clear()
 
     def _listitem(self, label="", **kwargs):
         item = _ListItem(label=label, **kwargs)
@@ -128,7 +150,8 @@ class KodiStubs:
         self.xbmc.Monitor = _Monitor
         self.xbmc.LOGINFO = 1
         self.player = _Player()
-        self.xbmc.Player = lambda: self.player
+        self.xbmc.Player = _Player
+        self.players = _Player.instances
         self.xbmc.executebuiltin = lambda command, wait=False: self.builtins.append(
             command
         )
